@@ -1626,6 +1626,232 @@ theorem finiteBasisDimensionUnique {A : Type} (add : A → A → A) (zero : A)
     ((basisValuesCount add zero bs).symm.trans
       ((exactListingCountInvariant _ _ p hb hc).trans (basisValuesCount add zero cs)))
 
+-- Executable finite search with explicit constructive equality decisions.
+def memberDecision {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (a : A) : (xs : List A) → Decidable (a ∈ xs)
+  | [] => isFalse (fun h => by cases h)
+  | b :: rest =>
+    match eqD a b with
+    | isTrue h => isTrue (h.symm ▸ List.Mem.head rest)
+    | isFalse h =>
+      match memberDecision eqD a rest with
+      | isTrue hm => isTrue (List.Mem.tail b hm)
+      | isFalse hn => isFalse (fun hm => by
+          cases hm with
+          | head => exact h rfl
+          | tail _ ht => exact hn ht)
+
+def uniqueValues {A : Type} (eqD : (a b : A) → Decidable (a = b)) : List A → List A
+  | [] => []
+  | a :: rest =>
+    let xs := uniqueValues eqD rest
+    match memberDecision eqD a xs with
+    | isTrue _ => xs
+    | isFalse _ => a :: xs
+
+theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (xs : List A) (a : A) : a ∈ uniqueValues eqD xs ↔ a ∈ xs := by
+  induction xs with
+  | nil => exact ⟨fun h => h,fun h => h⟩
+  | cons b rest ih =>
+    unfold uniqueValues
+    cases memberDecision eqD b (uniqueValues eqD rest) with
+    | isTrue hb =>
+      constructor
+      · intro h
+        exact List.Mem.tail b (ih.1 h)
+      · intro h
+        cases h with
+        | head => exact hb
+        | tail _ hm => exact ih.2 hm
+    | isFalse _ =>
+      constructor
+      · intro h
+        cases h with
+        | head => exact List.Mem.head rest
+        | tail _ hm => exact List.Mem.tail b (ih.1 hm)
+      · intro h
+        cases h with
+        | head => exact List.Mem.head _
+        | tail _ hm => exact List.Mem.tail b (ih.2 hm)
+
+theorem uniqueValuesDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (xs : List A) : DistinctList (uniqueValues eqD xs) := by
+  induction xs with
+  | nil => exact DistinctList.nil
+  | cons a rest ih =>
+    unfold uniqueValues
+    cases memberDecision eqD a (uniqueValues eqD rest) with
+    | isTrue _ => exact ih
+    | isFalse h => exact DistinctList.cons h ih
+
+def selectValues {A : Type} (p : A → Prop) (test : (a : A) → Decidable (p a)) :
+    List A → List A
+  | [] => []
+  | a :: rest =>
+    match test a with
+    | isTrue _ => a :: selectValues p test rest
+    | isFalse _ => selectValues p test rest
+
+theorem selectValuesMember {A : Type} (p : A → Prop) (test : (a : A) → Decidable (p a))
+    (xs : List A) (a : A) : a ∈ selectValues p test xs ↔ a ∈ xs ∧ p a := by
+  induction xs with
+  | nil =>
+    constructor
+    · intro h
+      cases h
+    · intro h
+      cases h.1
+  | cons b rest ih =>
+    unfold selectValues
+    cases test b with
+    | isTrue hb =>
+      constructor
+      · intro h
+        cases h with
+        | head => exact ⟨List.Mem.head rest,hb⟩
+        | tail _ hm =>
+          have ht := ih.1 hm
+          exact ⟨List.Mem.tail b ht.1,ht.2⟩
+      · intro h
+        obtain ⟨hm,hp⟩ := h
+        cases hm with
+        | head => exact List.Mem.head _
+        | tail _ ht => exact List.Mem.tail b (ih.2 ⟨ht,hp⟩)
+    | isFalse hb =>
+      constructor
+      · intro h
+        have ht := ih.1 h
+        exact ⟨List.Mem.tail b ht.1,ht.2⟩
+      · intro h
+        obtain ⟨hm,hp⟩ := h
+        cases hm with
+        | head => exact False.elim (hb hp)
+        | tail _ ht => exact ih.2 ⟨ht,hp⟩
+
+theorem selectValuesDistinct {A : Type} (p : A → Prop)
+    (test : (a : A) → Decidable (p a)) {xs : List A}
+    (h : DistinctList xs) : DistinctList (selectValues p test xs) := by
+  induction h with
+  | nil => exact DistinctList.nil
+  | @cons a rest fresh _prior ih =>
+    unfold selectValues
+    cases test a with
+    | isFalse _ => exact ih
+    | isTrue _ =>
+      exact DistinctList.cons (fun hm => fresh ((selectValuesMember p test rest a).1 hm).1) ih
+
+def finiteRepresentative {X Y : Type} (eqD : (a b : Y) → Decidable (a = b))
+    (f : X → Y) (fallback : X) (y : Y) : List X → X
+  | [] => fallback
+  | x :: rest =>
+    match eqD (f x) y with
+    | isTrue _ => x
+    | isFalse _ => finiteRepresentative eqD f fallback y rest
+
+theorem finiteRepresentativeSpec {X Y : Type} (eqD : (a b : Y) → Decidable (a = b))
+    (f : X → Y) (fallback : X) (y : Y) (xs : List X)
+    (existsInput : ∃ x, x ∈ xs ∧ f x = y) :
+    finiteRepresentative eqD f fallback y xs ∈ xs ∧
+      f (finiteRepresentative eqD f fallback y xs) = y := by
+  induction xs with
+  | nil =>
+    obtain ⟨x,hx,_he⟩ := existsInput
+    cases hx
+  | cons x rest ih =>
+    unfold finiteRepresentative
+    cases eqD (f x) y with
+    | isTrue h => exact ⟨List.Mem.head rest,h⟩
+    | isFalse h =>
+      obtain ⟨u,hu,he⟩ := existsInput
+      cases hu with
+      | head => exact False.elim (h he)
+      | tail _ hm =>
+        have ht := ih ⟨u,hm,he⟩
+        exact ⟨List.Mem.tail x ht.1,ht.2⟩
+
+theorem generatedImageExact {X Y : Type} (eqD : (a b : Y) → Decidable (a = b))
+    (f : X → Y) (xs : List X) (p : X → Prop) (listing : ExactListing xs p) :
+    ExactListing (uniqueValues eqD (xs.map f)) (finiteImage p f) := by
+  constructor
+  · intro y
+    constructor
+    · intro h
+      obtain ⟨x,hx,he⟩ := mapPreimage f xs y ((uniqueValuesMember eqD _ y).1 h)
+      exact ⟨x,(listing.member x).1 hx,he⟩
+    · intro h
+      obtain ⟨x,hx,he⟩ := h
+      have hm := mappedMember f ((listing.member x).2 hx)
+      rw [he] at hm
+      exact (uniqueValuesMember eqD _ y).2 hm
+  · exact uniqueValuesDistinct eqD _
+
+theorem generatedKernelExact {X Y : Type} (eqD : (a b : Y) → Decidable (a = b))
+    (f : X → Y) (zero : Y) (xs : List X) (p : X → Prop) (listing : ExactListing xs p) :
+    ExactListing (selectValues (fun x => f x = zero) (fun x => eqD (f x) zero) xs)
+      (finiteKernel p f zero) := by
+  constructor
+  · intro x
+    constructor
+    · intro h
+      have hm := (selectValuesMember _ _ xs x).1 h
+      exact ⟨(listing.member x).1 hm.1,hm.2⟩
+    · intro h
+      exact (selectValuesMember _ _ xs x).2 ⟨(listing.member x).2 h.1,h.2⟩
+  · exact selectValuesDistinct _ _ listing.distinct
+
+theorem generatedRepresentative {X Y : Type} (eqD : (a b : Y) → Decidable (a = b))
+    (f : X → Y) (fallback : X) (xs : List X) (p : X → Prop)
+    (listing : ExactListing xs p) (y : Y) (h : finiteImage p f y) :
+    p (finiteRepresentative eqD f fallback y xs) ∧
+      f (finiteRepresentative eqD f fallback y xs) = y := by
+  obtain ⟨x,hx,he⟩ := h
+  have hr := finiteRepresentativeSpec eqD f fallback y xs ⟨x,(listing.member x).2 hx,he⟩
+  exact ⟨(listing.member _).1 hr.1,hr.2⟩
+
+def boolEquality (a b : Bool) : Decidable (a = b) := by
+  cases a <;> cases b
+  · exact isTrue rfl
+  · exact isFalse (fun h => by cases h)
+  · exact isFalse (fun h => by cases h)
+  · exact isTrue rfl
+
+def vectorEquality : (a b : List Bool) → Decidable (a = b)
+  | [], [] => isTrue rfl
+  | [], _ :: _ => isFalse (fun h => by cases h)
+  | _ :: _, [] => isFalse (fun h => by cases h)
+  | a :: xs, b :: ys =>
+    match boolEquality a b with
+    | isFalse h => isFalse (fun he => h (List.cons.inj he).1)
+    | isTrue h =>
+      match vectorEquality xs ys with
+      | isFalse ht => isFalse (fun he => ht (List.cons.inj he).2)
+      | isTrue ht => isTrue (h ▸ ht ▸ rfl)
+
+def matrixImageListing (m : Nat) (a : List (List Bool)) : List (List Bool) :=
+  uniqueValues vectorEquality ((bitVectors m).map (matrixApply a))
+
+def matrixKernelListing (m : Nat) (a : List (List Bool)) : List (List Bool) :=
+  selectValues (fun x => matrixApply a x = List.replicate a.length false)
+    (fun x => vectorEquality (matrixApply a x) (List.replicate a.length false)) (bitVectors m)
+
+def matrixRepresentative (m : Nat) (a : List (List Bool)) (y : List Bool) : List Bool :=
+  finiteRepresentative vectorEquality (matrixApply a) (List.replicate m false) y (bitVectors m)
+
+theorem matrixImageListingExact (m : Nat) (a : List (List Bool)) :
+    ExactListing (matrixImageListing m a) (finiteImage (fun x => x.length = m) (matrixApply a)) :=
+  generatedImageExact vectorEquality (matrixApply a) (bitVectors m) _ (bitVectorsExact m)
+
+theorem matrixKernelListingExact (m : Nat) (a : List (List Bool)) :
+    ExactListing (matrixKernelListing m a)
+      (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) :=
+  generatedKernelExact vectorEquality (matrixApply a) _ (bitVectors m) _ (bitVectorsExact m)
+
+theorem matrixRepresentativeExact (m : Nat) (a : List (List Bool)) (y : List Bool)
+    (h : finiteImage (fun x => x.length = m) (matrixApply a) y) :
+    (matrixRepresentative m a y).length = m ∧ matrixApply a (matrixRepresentative m a y) = y :=
+  generatedRepresentative vectorEquality (matrixApply a) _ (bitVectors m) _ (bitVectorsExact m) y h
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -1738,3 +1964,15 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.powTwoSuccForm
 #print axioms Palace.GraphContract.powTwoInjective
 #print axioms Palace.GraphContract.finiteBasisDimensionUnique
+
+#print axioms Palace.GraphContract.uniqueValuesMember
+#print axioms Palace.GraphContract.uniqueValuesDistinct
+#print axioms Palace.GraphContract.selectValuesMember
+#print axioms Palace.GraphContract.selectValuesDistinct
+#print axioms Palace.GraphContract.finiteRepresentativeSpec
+#print axioms Palace.GraphContract.generatedImageExact
+#print axioms Palace.GraphContract.generatedKernelExact
+#print axioms Palace.GraphContract.generatedRepresentative
+#print axioms Palace.GraphContract.matrixImageListingExact
+#print axioms Palace.GraphContract.matrixKernelListingExact
+#print axioms Palace.GraphContract.matrixRepresentativeExact
