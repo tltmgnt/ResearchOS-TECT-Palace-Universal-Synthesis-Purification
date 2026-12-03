@@ -23,7 +23,8 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.rootPath","Palace.GraphContract.componentPartition",
             "Palace.GraphContract.pureLift","Palace.GraphContract.reachTransport",
             "Palace.GraphContract.wordMapSound","Palace.GraphContract.wordToRoots",
-            "Palace.GraphContract.h0WordIdentification","Palace.GraphContract.wordParityInvariant"]
+            "Palace.GraphContract.h0WordIdentification","Palace.GraphContract.wordParityInvariant",
+            "Palace.GraphContract.splitFactorImage","Palace.GraphContract.splitFactorCoordinates"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -316,6 +317,89 @@ def emit_homology(name,case,components):
     return "\n".join(body),{"root_alphabet":roots,"chords":chords,"euler_characteristic":chi,
                               "component_count":len(roots),"chord_count":len(chords)}
 
+def matrix_product(a,b,width):
+    palace.require(type(width) is int and width>=0 and
+                   all(isinstance(row,list) and len(row)==len(b) and all(type(x) is bool for x in row) for row in a) and
+                   all(isinstance(row,list) and len(row)==width and all(type(x) is bool for x in row) for row in b),
+                   "matrix shape or element mismatch")
+    return [[bool(sum(x and b[k][j] for k,x in enumerate(row))%2)
+             for j in range(width)] for row in a]
+
+def identity_matrix(n):
+    return [[i==j for j in range(n)] for i in range(n)]
+
+def validate_rank_data(case,data):
+    n=len(case["vertices"]);edges=case["edges"];m=len(edges)
+    forest=case["certificate"]["forest"];r=len(forest)
+    witnesses.check_certificate(n,edges,case["certificate"])
+    palace.fields(data,"boundary basis coordinates left_inverse right_inverse rank")
+    palace.require(type(data["rank"]) is int and data["rank"]==r,"rank witness size mismatch")
+    a,b,c,l,s=(data[k] for k in ("boundary","basis","coordinates","left_inverse","right_inverse"))
+    for mat,rows,cols in ((a,n,m),(b,n,r),(c,r,m),(l,r,n),(s,m,r)):
+        palace.require(isinstance(mat,list) and len(mat)==rows and
+                       all(isinstance(row,list) and len(row)==cols and all(type(x) is bool for x in row) for row in mat),
+                       "rank matrix shape or element mismatch")
+    palace.require(a==[[v in e for e in edges] for v in range(n)],"boundary endpoint mismatch")
+    palace.require(b==[[row[i] for i in forest] for row in a],"basis column mismatch")
+    palace.require(matrix_product(b,c,m)==a,"boundary factorization mismatch")
+    palace.require(matrix_product(l,b,r)==identity_matrix(r),"basis left inverse mismatch")
+    palace.require(matrix_product(c,s,r)==identity_matrix(r),"coordinates right inverse mismatch")
+    return r
+
+def rank_data(case):
+    n=len(case["vertices"]);edges=case["edges"];m=len(edges)
+    forest=case["certificate"]["forest"]
+    metrics=witnesses.check_certificate(n,edges,case["certificate"])
+    palace.require(1<=n<=32 and m<=32,"rank proof scope exceeds bounds")
+    r=len(forest)
+    a=[[v in e for e in edges] for v in range(n)]
+    b=[[row[i] for i in forest] for row in a]
+    adj=witnesses.adjacency(n,edges,forest)
+    l=[]
+    # For each forest edge, removing it leaves a cut that crosses that
+    # forest edge alone. Its characteristic row is a left inverse row.
+    for i in forest:
+        seen={edges[i][0]};todo=list(seen)
+        while todo:
+            v=todo.pop()
+            for w,j in adj[v]:
+                if j!=i and w not in seen:
+                    seen.add(w);todo.append(w)
+        l.append([v in seen for v in range(n)])
+    c=matrix_product(l,a,m)
+    s=[[i==j for j in forest] for i in range(m)]
+    data={"boundary":a,"basis":b,"coordinates":c,"left_inverse":l,
+          "right_inverse":s,"rank":r}
+    validate_rank_data(case,data)
+    palace.require(n-r==metrics["beta0"] and m-r==metrics["beta1"],"rank counts disagree")
+    return data
+
+def bool_matrix(mat):
+    return "["+", ".join("["+", ".join("true" if b else "false" for b in row)+"]" for row in mat)+"]"
+
+RANK_SUFFIXES=("_rank_boundary","_rank_factorization","_rank_left_inverse","_rank_right_inverse","_rank_counts")
+
+def emit_rank(name,case):
+    palace.require(name in NAMES,"unsupported projection name")
+    data=rank_data(case)
+    p=name+"_rank";n=len(case["vertices"]);m=len(case["edges"]);r=data["rank"]
+    body=[]
+    for key in ("boundary","basis","coordinates","left_inverse","right_inverse"):
+        body.append("def "+p+"_"+key+"_matrix : List (List Bool) := "+bool_matrix(data[key]))
+    a=p+"_boundary_matrix";b=p+"_basis_matrix";c=p+"_coordinates_matrix"
+    l=p+"_left_inverse_matrix";s=p+"_right_inverse_matrix"
+    prod="Palace.GraphContract.matrixProduct "
+    ident="Palace.GraphContract.identityMatrix "+str(r)
+    vertices=name+"_components_vertices";edges=name+"_trace_edges"
+    root=name+"_homology_roots";chord=name+"_homology_chords"
+    body.extend(["theorem "+p+"_boundary : "+a+" = Palace.GraphContract.boundaryMatrix "+vertices+" "+edges+" := rfl",
+                 "theorem "+p+"_factorization : "+prod+str(m)+" "+b+" "+c+" = "+a+" := rfl",
+                 "theorem "+p+"_left_inverse : "+prod+str(r)+" "+l+" "+b+" = "+ident+" := rfl",
+                 "theorem "+p+"_right_inverse : "+prod+str(r)+" "+c+" "+s+" = "+ident+" := rfl",
+                 "theorem "+p+"_counts : "+vertices+".length = "+str(r)+" + "+root+".length ∧",
+                 "    "+edges+".length = "+str(r)+" + "+chord+".length := ⟨rfl, rfl⟩"])
+    return "\n".join(body),data
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -334,6 +418,9 @@ def source_for(snapshots):
         parts.append(connectivity)
         homology,homology_data=emit_homology(name,case,components)
         parts.append(homology)
+        rank,rank_witness=emit_rank(name,case)
+        parts.append(rank)
+        names.extend("Palace.FullProjection."+name+s for s in RANK_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
         names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
         names.extend("Palace.FullProjection."+name+s for s in ("_trace_endpoint_rows","_trace_endpoint_covered_zero"))
@@ -345,6 +432,8 @@ def source_for(snapshots):
                      "schedule":data,
                      "connectivity":components,
                      "homology_presentation":homology_data,
+                     "boundary_rank_witness":rank_witness,
+                     "boundary_rank_witness_sha256":palace.digest(palace.encode(rank_witness)),
                      "homology_presentation_sha256":palace.digest(palace.encode(homology_data)),
                      "connectivity_sha256":palace.digest(palace.encode(components)),
                      "endpoint_order":order,
@@ -397,9 +486,12 @@ def build(snapshots,lean):
             "fixed_projection_distinct_label_count_kernel_checked":True,
             "h0_word_relation_identification_kernel_checked":True,
             "fixed_projection_euler_count_identity_kernel_checked":True,
+            "fixed_projection_boundary_split_factorization_kernel_checked":True,
+            "fixed_projection_rank_count_identities_kernel_checked":True,
+            "general_matrix_rank_dimension_theorem_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; a general matrix-to-linear-map and rank dimension theorem is not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
