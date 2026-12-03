@@ -55,7 +55,11 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.listAppendLength",
             "Palace.GraphContract.bitVectorsCount",
             "Palace.GraphContract.bitVectorsExact",
-            "Palace.GraphContract.mapExactListing"]
+            "Palace.GraphContract.mapExactListing",
+            "Palace.GraphContract.gridMember","Palace.GraphContract.gridDistinct",
+            "Palace.GraphContract.gridLength","Palace.GraphContract.gridExact",
+            "Palace.GraphContract.fiberProductExact","Palace.GraphContract.fiberProductCount",
+            "Palace.GraphContract.eulerCountBalance"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -718,6 +722,45 @@ def emit_cardinality(name,case,rank):
     return "\n".join(body),{"domain_dimension":m,"image_dimension":r,"kernel_dimension":k,
                             "domain_count":2**m,"image_count":2**r,"kernel_count":2**k}
 
+FIBER_SUFFIXES=("_fiber_coordinate_exact","_fiber_coordinate_count","_fiber_euler_balance")
+
+def emit_fiber(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    split=direct_sum_data(case,rank)
+    r=split["rank"];k=split["nullity"];m=len(case["edges"]);n=len(case["vertices"])
+    ns="Palace.GraphContract."
+    p=name+"_fiber";ki=name+"_ki";comp=name+"_composition"
+    decoder=ki+"_decode";apply=ns+"matrixApply ";enc=name+"_direct_encode_matrix"
+    domain=ns+"bitVectors "
+    im="("+domain+str(r)+")";ker="("+domain+str(k)+")"
+    limits=["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in"]
+    body=["def "+p+"_coordinates : List (List Bool) := "+ns+"gridListing "+decoder+" "+im+" "+ker]
+    body+=limits+["theorem "+p+"_coordinate_exact : "+ns+"ExactListing "+p+"_coordinates",
+        "    (fun x => x.length = "+str(m)+") := by",
+        "  apply "+ns+"gridExact "+decoder+" "+im+" "+ker,
+        "    (fun a => a.length = "+str(r)+") (fun b => b.length = "+str(k)+")",
+        "    (fun x => x.length = "+str(m)+")",
+        "    ("+ns+"bitVectorsExact "+str(r)+") ("+ns+"bitVectorsExact "+str(k)+")",
+        "  · exact "+ki+"_pair_unique",
+        "  · intro x",
+        "    constructor",
+        "    · exact "+ki+"_pair_exists x",
+        "    · intro h",
+        "      obtain ⟨a,b,_ha,_hb,he⟩ := h",
+        "      exact (congrArg List.length he).symm.trans ("+comp+"_shapes (a ++ b)).2"]
+    body+=limits+["theorem "+p+"_coordinate_count : "+p+"_coordinates.length =",
+        "    "+name+"_card_image_list.length * "+name+"_card_kernel_list.length := by",
+        "  unfold "+p+"_coordinates",
+        "  rw ["+ns+"gridLength, "+ns+"bitVectorsCount, "+ns+"bitVectorsCount,",
+        "    "+name+"_card_image_count, "+name+"_card_kernel_count]"]
+    root=name+"_homology_roots";chord=name+"_homology_chords"
+    vertices=name+"_components_vertices";edges=name+"_trace_edges"
+    body+=limits+["theorem "+p+"_euler_balance : "+vertices+".length + "+chord+".length =",
+        "    "+edges+".length + "+root+".length :=",
+        "  "+ns+"eulerCountBalance "+vertices+".length "+edges+".length "+str(r)+" "+root+".length "+chord+".length",
+        "    "+name+"_rank_counts.1 "+name+"_rank_counts.2"]
+    return "\n".join(body)
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -745,6 +788,8 @@ def source_for(snapshots):
         parts.append(emit_kernel_image(name,case,rank_witness))
         cardinality,cardinality_data=emit_cardinality(name,case,rank_witness)
         parts.append(cardinality)
+        parts.append(emit_fiber(name,case,rank_witness))
+        names.extend("Palace.FullProjection."+name+s for s in FIBER_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in CARDINALITY_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in KERNEL_IMAGE_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in COMPOSITION_SUFFIXES)
@@ -835,13 +880,16 @@ def build(snapshots,lean):
             "finite_boolean_vector_exact_listing_kernel_checked":True,
             "fixed_projection_kernel_image_exact_listings_kernel_checked":True,
             "fixed_projection_cardinality_product_kernel_checked":True,
+            "conditional_additive_fiber_exact_listing_kernel_checked":True,
+            "fixed_projection_coordinate_product_listing_kernel_checked":True,
+            "conditional_euler_count_balance_kernel_checked":True,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,
             "general_column_product_row_product_equivalence_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. General vector-space dimension and arbitrary-map rank-nullity are not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. A general conditional fiber-listing theorem covers exponent-two additive maps with explicit representatives and exact image/kernel listings; the fixed coordinate product listing and Euler balance are instantiated separately. General vector-space dimension, basis existence and unconditional arbitrary-map rank-nullity are not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
