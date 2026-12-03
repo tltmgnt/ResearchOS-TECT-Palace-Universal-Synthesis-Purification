@@ -1,4 +1,6 @@
 import os
+from itertools import combinations
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -30,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),10)
+        self.assertEqual(len(names),15)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -58,6 +60,50 @@ class GraphContractTests(unittest.TestCase):
             self.assertIn(("theorem "+name).encode(),code)
         self.assertIn(b"inductive Schedule",code)
 
+    def test_schedule_rows_and_coverage_exhaustive(self):
+        possible=list(combinations(range(5),2))
+        for mask in range(1<<len(possible)):
+            edges=[list(e) for i,e in enumerate(possible) if mask & (1<<i)]
+            cert=witnesses.make_certificate(5,edges)
+            case={"vertices":list(range(5)),"edges":edges,"certificate":cert}
+            data=formal.schedule_data(case)
+            self.assertEqual(set(data["seeds"]),set(range(len(edges)))-set(cert["forest"]))
+            known=set(data["seeds"])
+            for v,i in data["steps"]:
+                self.assertEqual(data["rows"][v][0],i)
+                self.assertNotIn(i,known)
+                self.assertTrue(set(data["rows"][v][1:])<=known)
+                known.add(i)
+            self.assertEqual(known,set(range(len(edges))))
+            self.assertEqual(sorted(data["done"]),list(range(len(edges))))
+            for v,row in enumerate(data["rows"]):
+                self.assertEqual(sorted(row),[i for i,e in enumerate(edges) if v in e])
+
+    def test_unknown_membership_refuses(self):
+        with self.assertRaisesRegex(ValueError,"unknown elimination"):
+            formal.known_term([0,1],[2])
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_actual_schedule_tree_and_multiple_chords(self):
+        parts=[palace.read(formal.CONTRACT).decode("utf-8"),"namespace Palace.FullProjection"]
+        names=[]
+        for name,edges in (("full_graph",[[0,1],[1,2],[2,3]]),
+                           ("evidence_projection",[list(e) for e in combinations(range(4),2)])):
+            case={"vertices":list(range(4)),"edges":edges,
+                  "certificate":witnesses.make_certificate(4,edges)}
+            code,data=formal.emit_schedule(name,case)
+            self.assertEqual(len(data["seeds"]),0 if name=="full_graph" else 3)
+            parts.append(code)
+            names.append("Palace.FullProjection."+name+"_trace_covered_zero")
+        parts.append("end Palace.FullProjection")
+        parts.extend("#print axioms "+n for n in names)
+        path=self.root/"TraceFixtures.lean"
+        path.write_text("\n".join(parts)+"\n",encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -69,7 +115,8 @@ class GraphContractTests(unittest.TestCase):
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),10)
+        self.assertEqual(len(report["theorem_names"]),15)
+        self.assertTrue(report["fixed_projection_schedule_instances_kernel_checked"])
         self.assertTrue(report["forest_zero_derived_from_elimination_schedule"])
         self.assertFalse(report["all_spanning_forests_admit_schedule_formally_proved"])
         self.assertEqual(set(report["theorem_names"]),set(report["transitive_axioms"]))
