@@ -35,3 +35,11 @@ jobs:
       - run: python -m workbench --db runs/work.sqlite dashboard runs/workbench.html
       - run: python -m replay_benchmark run runs/benchmark
       - run: python -m replay_benchmark verify runs/benchmark
+      - run: python -m release_rehearsal run --core .canonical-core --output runs/release
+      - run: python -m release_rehearsal verify --core .canonical-core --output runs/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-synthetic-release-python-${{ matrix.python-version }}
+          path: runs/release/
+          if-no-files-found: error
+          retention-days: 14
