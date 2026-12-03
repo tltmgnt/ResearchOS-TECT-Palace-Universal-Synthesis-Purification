@@ -120,3 +120,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Boundary rank certificates
 
 [Phase XXV](docs/BOUNDARY_RANK_CERTIFICATES.md) adds finite Boolean boundary split-factorization matrices, one-sided inverse identities and signed homology count checks to RC9. The general matrix-to-linear-map rank and homology dimension theorems remain open.
+
+## Finite-field linear map contracts
+
+[Phase XXVI](docs/LINEAR_MAP_CONTRACTS.md) adds Boolean matrix action additivity, split-factor action identities on arbitrary supported basis words and conditional kernel splitting lemmas in RC10. General finite-dimensional rank-nullity and Euler–Poincare formalization remain open.
