@@ -1632,7 +1632,7 @@ def memberDecision {A : Type} (eqD : (a b : A) → Decidable (a = b))
   | [] => isFalse (fun h => by cases h)
   | b :: rest =>
     match eqD a b with
-    | isTrue h => isTrue (h.symm ▸ List.Mem.head rest)
+    | isTrue h => isTrue (by cases h; exact List.Mem.head rest)
     | isFalse h =>
       match memberDecision eqD a rest with
       | isTrue hm => isTrue (List.Mem.tail b hm)
@@ -1826,7 +1826,7 @@ def vectorEquality : (a b : List Bool) → Decidable (a = b)
     | isTrue h =>
       match vectorEquality xs ys with
       | isFalse ht => isFalse (fun he => ht (List.cons.inj he).2)
-      | isTrue ht => isTrue (h ▸ ht ▸ rfl)
+      | isTrue ht => isTrue (by cases h; cases ht; rfl)
 
 def matrixImageListing (m : Nat) (a : List (List Bool)) : List (List Bool) :=
   uniqueValues vectorEquality ((bitVectors m).map (matrixApply a))
