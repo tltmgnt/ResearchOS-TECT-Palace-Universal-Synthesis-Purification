@@ -104,3 +104,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Concrete schedule refinement
 
 [Phase XXI](docs/SCHEDULE_REFINEMENT.md) emits explicit Lean incidence-row membership, elimination steps and edge coverage witnesses for the fixed synthetic projections. RC5 retains schedule data and hashes and adds exhaustive small-graph software schedule evaluation. A general spanning-forest existence theorem and verified Python translation remain open.
+
+## Endpoint incidence fidelity
+
+[Phase XXII](docs/INCIDENCE_FIDELITY.md) adds Lean endpoint-derived incidence, parity-preserving pivot order, bidirectional cycle correspondence and concrete row-equality/covered-zero proofs in RC6. Numeric endpoint binding is checked; typed graph extraction and serialization remain outside the formal refinement boundary.
