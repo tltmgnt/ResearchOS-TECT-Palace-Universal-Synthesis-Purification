@@ -158,7 +158,7 @@ def execute(spec, checkout, envdir, out):
         env.pop("PYTHONHOME", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         for i, args in enumerate(steps):
-            command = [str(python), "-E", "-s"] + [a.replace("{out}", str(out)) for a in args]
+            command = [str(python), "-E", "-s", "-B"] + [a.replace("{out}", str(out)) for a in args]
             log = out / ("step-%d.log" % i)
             with log.open("wb") as stream:
                 result = subprocess.run(command, cwd=root, env=env, stdout=stream,
