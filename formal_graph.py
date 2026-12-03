@@ -601,7 +601,7 @@ def emit_kernel_image(name,case,rank):
         "  · intro h",
         "    exact "+p+"_basis_injective a "+zeroR+" ha rfl (h.trans (show "+apply+b+" "+zeroR+" = "+zeroN+" from rfl).symm)",
         "  · intro h",
-        "    rw [h]","    rfl"]
+        "    exact (congrArg ("+apply+b+") h).trans (show "+apply+b+" "+zeroR+" = "+zeroN+" from rfl)"]
     body+=limits+["theorem "+p+"_pair_unique (a b c d : List Bool)",
         "    (ha : "+shapeA+") (hb : "+shapeB+") (hc : c.length = "+str(r)+") (hd : d.length = "+str(k)+")",
         "    (h : "+p+"_decode a b = "+p+"_decode c d) : a = c ∧ b = d := by",
