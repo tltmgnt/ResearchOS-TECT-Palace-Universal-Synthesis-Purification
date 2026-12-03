@@ -1,6 +1,7 @@
 """Pinned REMETHEON finite graph bridge for synthetic evidence metadata only."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -135,6 +136,27 @@ def prepare(snapshots, template):
                            "No proof of research claim truth, reviewer independence or physical capability."]}
     return manifest,result
 
+def validate_kernel_report(manifest,report):
+    names={"MathOS.TECTX.GraphCertificates."+case["id"]+suffix
+           for case in manifest["cases"]
+           for suffix in ("_cycles_exact","_basis_independent")}
+    encoded=json.dumps(manifest,sort_keys=True,separators=(",",":")).encode("utf-8")
+    palace.require(bool(names) and report["kernel_checked"] is True
+                   and report["ok"] is True
+                   and report["formal_status"]=="LEAN_KERNEL_CHECKED_EXACT_FINITE_GRAPH_CYCLE_SPACES"
+                   and type(report["formal_theorem_count"]) is int
+                   and report["formal_theorem_count"]==len(names)
+                   and isinstance(report["transitive_axioms"],dict)
+                   and set(report["transitive_axioms"])==names
+                   and all(v==[] for v in report["transitive_axioms"].values())
+                   and report["manifest_sha256"]==palace.digest(encoded)
+                   and isinstance(report["lean_version"],str)
+                   and report["lean_version"].startswith("Lean (version 4.14.0,")
+                   and report["mathematical_theorem_certification"] is False
+                   and report["scientific_claims_closed"]==[]
+                   and report["closed_conjecture_obligations"]==[],
+                   "invalid kernel certificate scope or exact subject binding")
+
 def invoke(source,manifest,lean=None):
     if not manifest["cases"]:
         return {"formal_status":"NO_SUPPORTED_CASES","kernel_checked":False,"formal_theorem_count":0},None
@@ -160,10 +182,7 @@ def invoke(source,manifest,lean=None):
         palace.require(report["kernel_checked"] is bool(lean),"unexpected kernel status")
         code=None
         if lean:
-            palace.require(report["formal_status"]=="LEAN_KERNEL_CHECKED_EXACT_FINITE_GRAPH_CYCLE_SPACES"
-                           and report["formal_theorem_count"]==2*len(expected)
-                           and len(report["transitive_axioms"])==2*len(expected)
-                           and all(v==[] for v in report["transitive_axioms"].values()),"invalid kernel certificate scope")
+            validate_kernel_report(manifest,report)
             code=palace.read(root/"out"/"TECTXGeneralFiniteGraph.lean")
             palace.require(palace.digest(code)==report["generated_lean_sha256"],"generated source mismatch")
         else:
