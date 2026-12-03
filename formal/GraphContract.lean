@@ -1312,9 +1312,10 @@ theorem distinctRemove {A : Type} (a : A) (xs : List A)
         intro eq
         exact fresh (eq ▸ h)
       · intro h
-        cases h.1 with
-        | head => exact False.elim (h.2 rfl)
-        | tail _ hm => exact hm
+        obtain ⟨hm,hne⟩ := h
+        cases hm with
+        | head => exact False.elim (hne rfl)
+        | tail _ ht => exact ht
     | tail _ hm =>
       obtain ⟨rest,hd,hl,he⟩ := ih hm
       have hca : c ≠ a := by
@@ -1333,9 +1334,10 @@ theorem distinctRemove {A : Type} (a : A) (xs : List A)
             have h := (he b).1 ht
             exact ⟨List.Mem.tail c h.1,h.2⟩
         · intro h
-          cases h.1 with
+          obtain ⟨hm,hne⟩ := h
+          cases hm with
           | head => exact List.Mem.head rest
-          | tail _ ht => exact List.Mem.tail c ((he b).2 ⟨ht,h.2⟩)
+          | tail _ ht => exact List.Mem.tail c ((he b).2 ⟨ht,hne⟩)
 
 theorem distinctSameLength {A : Type} (xs ys : List A)
     (dx : DistinctList xs) (dy : DistinctList ys)
@@ -1358,10 +1360,10 @@ theorem distinctSameLength {A : Type} (xs ys : List A)
         intro eq
         exact fresh (eq ▸ hb)
       · intro hb
-        have h := (he b).1 hb
-        have hm := (same b).2 h.1
+        obtain ⟨hy,hne⟩ := (he b).1 hb
+        have hm := (same b).2 hy
         cases hm with
-        | head => exact False.elim (h.2 rfl)
+        | head => exact False.elim (hne rfl)
         | tail _ ht => exact ht
     exact (congrArg Nat.succ (ih tail hd hsame)).trans hl.symm
 
