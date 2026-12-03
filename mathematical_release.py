@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.3"
+VERSION = "0.2.0-rc.4"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -71,6 +71,8 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "source_sha256":formal_report["source_sha256"],
                             "cases":formal_report["cases"],
                             "general_graph_theorem_unconditional":False,
+                            "forest_zero_derived_from_elimination_schedule":formal_report["forest_zero_derived_from_elimination_schedule"],
+                            "all_spanning_forests_admit_schedule_formally_proved":False,
                             "h0_kernel_certified":False},
             "graph_witness_metrics":{k:v["metrics"] for k,v in witness_report["cases"].items()},
             "kernel":{"theorem_count":upstream["formal_theorem_count"],
