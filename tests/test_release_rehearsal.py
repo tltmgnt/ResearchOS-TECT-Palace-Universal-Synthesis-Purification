@@ -29,6 +29,12 @@ class ReleaseRehearsalTests(unittest.TestCase):
         self.assertEqual(self.report["components"]["upstream_federation"], "not_executed")
         self.assertEqual(len(self.report["pinned_sources"]), 8)
 
+    def test_external_manifest_digest(self):
+        digest = palace.digest((self.root / "release-manifest.json").read_bytes())
+        self.assertEqual(release.verify(self.root, self.core, digest), self.report)
+        with self.assertRaisesRegex(ValueError, "external manifest digest mismatch"):
+            release.verify(self.root, self.core, "0" * 64)
+
     def test_manifest_detects_tamper(self):
         (self.root / "release.json").write_text("{}")
         with self.assertRaisesRegex(ValueError, "manifest mismatch"):
