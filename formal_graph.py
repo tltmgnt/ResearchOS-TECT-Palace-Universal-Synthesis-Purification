@@ -62,7 +62,20 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.eulerCountBalance",
             "Palace.GraphContract.distinctRemove","Palace.GraphContract.distinctSameLength",
             "Palace.GraphContract.exactListingCountInvariant","Palace.GraphContract.finiteFiberCardinality",
-            "Palace.GraphContract.coordinateCountInvariant"]
+            "Palace.GraphContract.coordinateCountInvariant",
+            "Palace.GraphContract.basisValuesZero",
+            "Palace.GraphContract.translateRight",
+            "Palace.GraphContract.translateBoth",
+            "Palace.GraphContract.basisValuesClosed",
+            "Palace.GraphContract.basisExtendDistinct",
+            "Palace.GraphContract.basisValuesCount",
+            "Palace.GraphContract.basisCoverFinite",
+            "Palace.GraphContract.finiteBasisExists",
+            "Palace.GraphContract.doubleSucc",
+            "Palace.GraphContract.doubleInjective",
+            "Palace.GraphContract.powTwoSuccForm",
+            "Palace.GraphContract.powTwoInjective",
+            "Palace.GraphContract.finiteBasisDimensionUnique"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -802,6 +815,55 @@ def emit_invariance(name,case,rank):
         "    _ = im.length * ker.length := congrArg (Nat.mul im.length) hkCount.symm"]
     return "\n".join(body)
 
+BASIS_SUFFIXES=("_basis_image_dimension","_basis_kernel_dimension")
+
+def greedy_basis(columns,width):
+    """Independent deterministic GF(2) elimination; retain original columns."""
+    palace.require(type(width) is int and 0<=width<=32 and len(columns)<=32,
+                   "greedy basis scope exceeds bounds")
+    pivots={}
+    chosen=[]
+    for i,column in enumerate(columns):
+        palace.require(len(column)==width and all(type(x) is bool for x in column),
+                       "invalid basis column")
+        v=sum(int(x)<<j for j,x in enumerate(column))
+        while v:
+            pivot=v.bit_length()-1
+            if pivot in pivots:
+                v ^= pivots[pivot]
+            else:
+                pivots[pivot]=v
+                chosen.append(i)
+                break
+    return chosen
+
+def emit_basis_dimension(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    split=direct_sum_data(case,rank)
+    m=len(case["edges"]);n=len(case["vertices"]);r=split["rank"];k=split["nullity"]
+    image_cols=[[row[i] for row in rank["boundary"]] for i in range(m)]
+    kernel_cols=[[row[i] for row in split["kernel_columns"]] for i in range(k)]
+    image_basis=greedy_basis(image_cols,n)
+    kernel_basis=greedy_basis(kernel_cols,m)
+    palace.require(len(image_basis)==r and len(kernel_basis)==k,"greedy basis count mismatch")
+    ns="Palace.GraphContract.";p=name+"_basis";card=name+"_card"
+    body=[]
+    for kind,width,dim in (("image",n,r),("kernel",m,k)):
+        value="("+ns+"basisValues "+ns+"xorVector (List.replicate "+str(width)+" false) bs)"
+        body.extend(["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in",
+            "theorem "+p+"_"+kind+"_dimension (bs : List (List Bool))",
+            "    (h : "+ns+"ExactListing "+value+" "+card+"_"+kind+"_pred) :",
+            "    bs.length = "+str(dim)+" := by",
+            "  apply "+ns+"powTwoInjective",
+            "  calc",
+            "    2^bs.length = "+value+".length := ("+ns+"basisValuesCount "+ns+"xorVector (List.replicate "+str(width)+" false) bs).symm",
+            "    _ = "+card+"_"+kind+"_list.length := "+ns+"exactListingCountInvariant _ _ "+card+"_"+kind+"_pred h "+card+"_"+kind+"_exact",
+            "    _ = 2^"+str(dim)+" := "+card+"_"+kind+"_count"])
+    return "\n".join(body),{"image_generator_indices":image_basis,
+                             "kernel_generator_indices":kernel_basis,
+                             "image_rank":r,"kernel_rank":k,
+                             "basis":"developer software elimination; not formal Python refinement"}
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -831,6 +893,9 @@ def source_for(snapshots):
         parts.append(cardinality)
         parts.append(emit_fiber(name,case,rank_witness))
         parts.append(emit_invariance(name,case,rank_witness))
+        basis_code,basis_data=emit_basis_dimension(name,case,rank_witness)
+        parts.append(basis_code)
+        names.extend("Palace.FullProjection."+name+s for s in BASIS_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in INVARIANCE_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in FIBER_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in CARDINALITY_SUFFIXES)
@@ -853,6 +918,8 @@ def source_for(snapshots):
                      "boundary_rank_witness":rank_witness,
                      "direct_sum_witness":direct_data,
                      "finite_cardinality":cardinality_data,
+                     "greedy_basis_software":basis_data,
+                     "greedy_basis_software_sha256":palace.digest(palace.encode(basis_data)),
                      "finite_cardinality_sha256":palace.digest(palace.encode(cardinality_data)),
                      "direct_sum_witness_sha256":palace.digest(palace.encode(direct_data)),
                      "boundary_rank_witness_sha256":palace.digest(palace.encode(rank_witness)),
@@ -930,13 +997,16 @@ def build(snapshots,lean):
             "conditional_enumeration_independent_fiber_cardinality_kernel_checked":True,
             "fixed_projection_enumeration_independent_cardinality_kernel_checked":True,
             "general_basis_existence_kernel_checked":False,
+            "conditional_finite_subset_sum_basis_existence_kernel_checked":True,
+            "exact_subset_sum_basis_dimension_uniqueness_kernel_checked":True,
+            "fixed_projection_subset_sum_basis_dimension_kernel_checked":True,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,
             "general_column_product_row_product_equivalence_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. A general conditional fiber-listing theorem covers exponent-two additive maps with explicit representatives and exact image/kernel listings; the fixed coordinate product listing and Euler balance are instantiated separately. Exact finite listings of the same predicate have equal length; the conditional fiber cardinality theorem and fixed projection counts now hold for any exact listings of the specified predicates. General vector-space dimension, basis existence and unconditional arbitrary-map rank-nullity are not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. A general conditional fiber-listing theorem covers exponent-two additive maps with explicit representatives and exact image/kernel listings; the fixed coordinate product listing and Euler balance are instantiated separately. Exact finite listings of the same predicate have equal length; the conditional fiber cardinality theorem and fixed projection counts now hold for any exact listings of the specified predicates. A conditional finite subset-sum basis existence and dimension uniqueness theorem is proved for explicit additive laws, membership decisions and exact finite listings. The separate Python greedy elimination is not formally refined to the Lean construction. General vector-space library dimension and unconditional arbitrary-map rank-nullity are not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
