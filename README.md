@@ -36,3 +36,7 @@ No live instrument control, target discovery, experiment optimization, growth re
 - [GitHub Actions](../../actions)
 
 CI is configured for Python 3.11–3.13. A configured workflow is not a passing result. Upstream federation requires separately prepared and reviewed checkouts and virtual environments.
+
+## Canonical TECT interoperability
+
+See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller, synthetic metadata mapping, deterministic replay and explicit scientific blockers.
