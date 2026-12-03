@@ -593,7 +593,9 @@ theorem reversedBitListing : ExactListing [[true],[false]] (fun x : List Bool =>
       | nil => cases h
       | cons b rest =>
         cases rest with
-        | cons c tail => cases h
+        | cons c tail =>
+          have impossible : tail.length + 1 = 0 := Nat.succ.inj h
+          cases impossible
         | nil =>
           cases b
           · exact List.Mem.tail [true] (List.Mem.head [])
