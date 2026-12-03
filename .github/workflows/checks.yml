@@ -17,12 +17,19 @@ jobs:
           ref: f0a0f42d09b532ae797e0497d8e089f21f7cb2cd
           path: .canonical-core
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/REMETHEON-AI
+          ref: eec518c3842d8a45faf859582ef0e90500900704
+          path: .remetheon-core
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m unittest discover -s tests -v
         env:
           PALACE_CANONICAL_CORE: .canonical-core
+          PALACE_REMETHEON: .remetheon-core
       - run: python -m palace demo runs/demo
       - run: python -m palace verify runs/demo
       - run: python -m tect_bridge run --bundle runs/demo --core .canonical-core --output runs/tect
@@ -37,6 +44,14 @@ jobs:
       - run: python -m replay_benchmark verify runs/benchmark
       - run: python -m release_rehearsal run --core .canonical-core --output runs/release
       - run: python -m release_rehearsal verify --core .canonical-core --output runs/release
+      - run: python -m remetheon_bridge run --bundle runs/demo --remetheon .remetheon-core --output runs/remetheon-preflight
+      - run: python -m remetheon_bridge verify --bundle runs/demo --remetheon .remetheon-core --output runs/remetheon-preflight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-remetheon-preflight-python-${{ matrix.python-version }}
+          path: runs/remetheon-preflight/
+          if-no-files-found: error
+          retention-days: 14
       - run: python -m evidence_topology run --bundle runs/demo --output runs/topology
       - run: python -m evidence_topology verify --bundle runs/demo --output runs/topology
       - run: python -m evidence_topology run --db runs/work.sqlite --record-id demo-v1 --output runs/history-topology

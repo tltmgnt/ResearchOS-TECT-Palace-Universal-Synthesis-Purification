@@ -68,3 +68,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Evidence topology
 
 [Phase XII evidence topology](docs/EVIDENCE_TOPOLOGY.md) derives typed claim, evidence, provenance and review graphs from verified synthetic bundles or workbench history. It reports graph invariants, missing gates and repeated evidence relationships without inferring scientific validity or reviewer independence.
+
+## REMETHEON mathematical assurance bridge
+
+[Phase XIII](docs/REMETHEON_BRIDGE.md) cross-checks the synthetic evidence projection with finite F2 incidence rank and invokes the exact pinned REMETHEON bounded graph verifier. Default CI runs Python preflight only; optional Lean kernel replay is separately scoped.
