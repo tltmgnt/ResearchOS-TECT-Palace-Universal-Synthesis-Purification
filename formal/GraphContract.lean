@@ -745,6 +745,51 @@ theorem mapsAgreeOnVectors (n : Nat) (f g : List Bool → List Bool)
   rw [hw] at he
   exact he
 
+-- A two-block coordinate system, expressed without quotient or choice axioms.
+-- These are conditional map-level theorems, not a general matrix rank theorem.
+theorem splitPairUnique {X R K : Type}
+    (decode : R → K → X) (rankCoord : X → R) (kernelCoord : X → K)
+    (rankRead : ∀ r k, rankCoord (decode r k) = r)
+    (kernelRead : ∀ r k, kernelCoord (decode r k) = k)
+    (r t : R) (k j : K) (h : decode r k = decode t j) :
+    r = t ∧ k = j := by
+  constructor
+  · exact (rankRead r k).symm.trans ((congrArg rankCoord h).trans (rankRead t j))
+  · exact (kernelRead r k).symm.trans ((congrArg kernelCoord h).trans (kernelRead t j))
+
+theorem splitPairExistsUnique {X R K : Type}
+    (decode : R → K → X) (rankCoord : X → R) (kernelCoord : X → K)
+    (rankRead : ∀ r k, rankCoord (decode r k) = r)
+    (kernelRead : ∀ r k, kernelCoord (decode r k) = k)
+    (roundTrip : ∀ x, decode (rankCoord x) (kernelCoord x) = x) (x : X) :
+    ∃ r k, decode r k = x ∧
+      ∀ t j, decode t j = x → r = t ∧ k = j := by
+  refine ⟨rankCoord x, kernelCoord x, roundTrip x, ?_⟩
+  intro t j h
+  exact splitPairUnique decode rankCoord kernelCoord rankRead kernelRead
+    (rankCoord x) t (kernelCoord x) j ((roundTrip x).trans h.symm)
+
+theorem splitPairKernel {X R K Y : Type}
+    (decode : R → K → X) (boundary : X → Y) (image : R → Y)
+    (leftInv : Y → R) (zeroR : R) (zeroY : Y)
+    (leftLaw : ∀ r, leftInv (image r) = r)
+    (zeroLaw : image zeroR = zeroY)
+    (blockLaw : ∀ r k, boundary (decode r k) = image r)
+    (r : R) (k : K) :
+    boundary (decode r k) = zeroY ↔ r = zeroR := by
+  constructor
+  · intro h
+    exact splitFactorCoordinates image leftInv leftLaw r zeroR
+      ((blockLaw r k).symm.trans (h.trans zeroLaw.symm))
+  · intro h
+    exact (blockLaw r k).trans ((congrArg image h).trans zeroLaw)
+
+def cycleColumns (m : Nat) (cycles : List (List Nat)) : List (List Bool) :=
+  (List.range m).map (fun i => cycles.map (fun es => hasLabel i es))
+
+def selectRows (m : Nat) (indices : List Nat) : List (List Bool) :=
+  indices.map (basisVector m)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -795,3 +840,7 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.mappedInclusion
 #print axioms Palace.GraphContract.encodeSupported
 #print axioms Palace.GraphContract.mapsAgreeOnVectors
+
+#print axioms Palace.GraphContract.splitPairUnique
+#print axioms Palace.GraphContract.splitPairExistsUnique
+#print axioms Palace.GraphContract.splitPairKernel
