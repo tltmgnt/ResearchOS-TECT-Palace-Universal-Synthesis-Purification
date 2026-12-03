@@ -72,3 +72,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## REMETHEON mathematical assurance bridge
 
 [Phase XIII](docs/REMETHEON_BRIDGE.md) cross-checks the synthetic evidence projection with finite F2 incidence rank and invokes the exact pinned REMETHEON bounded graph verifier. Default CI runs Python preflight only; optional Lean kernel replay is separately scoped.
+
+## Mathematical evidence memory
+
+[Phase XIV](docs/PROOF_MEMORY.md) stores content-addressed scoped REMETHEON bridge artifacts, requires fresh replay before use, tracks proof obligations and supports local quarantine. This is not the general REMETHEON theorem-memory API.
