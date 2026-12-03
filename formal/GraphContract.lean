@@ -1294,6 +1294,115 @@ theorem eulerCountBalance (n m r h k : Nat) (hn : n = r+h) (hm : m = r+k) :
     _ = (r+k)+h := (Nat.add_assoc r k h).symm
     _ = m+h := congrArg (fun t => t+h) hm.symm
 
+-- Removing a witnessed member from a distinct list, without choice.
+theorem distinctRemove {A : Type} (a : A) (xs : List A)
+    (distinct : DistinctList xs) (member : a ∈ xs) :
+    ∃ rest : List A, DistinctList rest ∧ xs.length = rest.length+1 ∧
+      ∀ b, b ∈ rest ↔ b ∈ xs ∧ b ≠ a := by
+  induction distinct with
+  | nil => cases member
+  | @cons c tail fresh _prior ih =>
+    cases member with
+    | head =>
+      refine ⟨tail, _prior, rfl, ?_⟩
+      intro b
+      constructor
+      · intro h
+        refine ⟨List.Mem.tail a h, ?_⟩
+        intro eq
+        exact fresh (eq ▸ h)
+      · intro h
+        cases h.1 with
+        | head => exact False.elim (h.2 rfl)
+        | tail _ hm => exact hm
+    | tail _ hm =>
+      obtain ⟨rest,hd,hl,he⟩ := ih hm
+      have hca : c ≠ a := by
+        intro eq
+        exact fresh (eq.symm ▸ hm)
+      refine ⟨c :: rest, DistinctList.cons ?_ hd, ?_, ?_⟩
+      · intro hc
+        exact fresh ((he c).1 hc).1
+      · exact congrArg Nat.succ hl
+      · intro b
+        constructor
+        · intro hb
+          cases hb with
+          | head => exact ⟨List.Mem.head tail,hca⟩
+          | tail _ ht =>
+            have h := (he b).1 ht
+            exact ⟨List.Mem.tail c h.1,h.2⟩
+        · intro h
+          cases h.1 with
+          | head => exact List.Mem.head rest
+          | tail _ ht => exact List.Mem.tail c ((he b).2 ⟨ht,h.2⟩)
+
+theorem distinctSameLength {A : Type} (xs ys : List A)
+    (dx : DistinctList xs) (dy : DistinctList ys)
+    (same : ∀ a, a ∈ xs ↔ a ∈ ys) : xs.length = ys.length := by
+  induction dx generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons a rest =>
+      have impossible := (same a).2 (List.Mem.head rest)
+      cases impossible
+  | @cons a rest fresh _prior ih =>
+    obtain ⟨tail,hd,hl,he⟩ := distinctRemove a ys dy ((same a).1 (List.Mem.head rest))
+    have hsame : ∀ b, b ∈ rest ↔ b ∈ tail := by
+      intro b
+      constructor
+      · intro hb
+        apply (he b).2
+        refine ⟨(same b).1 (List.Mem.tail a hb), ?_⟩
+        intro eq
+        exact fresh (eq ▸ hb)
+      · intro hb
+        have h := (he b).1 hb
+        have hm := (same b).2 h.1
+        cases hm with
+        | head => exact False.elim (h.2 rfl)
+        | tail _ ht => exact ht
+    exact (congrArg Nat.succ (ih tail hd hsame)).trans hl.symm
+
+theorem exactListingCountInvariant {A : Type} (xs ys : List A) (p : A → Prop)
+    (hx : ExactListing xs p) (hy : ExactListing ys p) :
+    xs.length = ys.length :=
+  distinctSameLength xs ys hx.distinct hy.distinct
+    (fun a => ⟨fun h => (hy.member a).2 ((hx.member a).1 h),
+      fun h => (hx.member a).2 ((hy.member a).1 h)⟩)
+
+-- Enumeration-independent form of the conditional fiber theorem.
+theorem finiteFiberCardinality {X Y : Type}
+    (p : X → Prop) (a : X → Y) (addX : X → X → X) (addY : Y → Y → Y)
+    (zero : Y) (lift : Y → X) (domain : List X) (im : List Y) (ker : List X)
+    (closed : ∀ x y, p x → p y → p (addX x y))
+    (linear : ∀ x y, p x → p y → a (addX x y) = addY (a x) (a y))
+    (cancelX : ∀ x y, addX (addX x y) y = x)
+    (zeroLeft : ∀ y, addY zero y = y)
+    (selfZero : ∀ y, addY y y = zero)
+    (represent : ∀ y, finiteImage p a y → p (lift y) ∧ a (lift y) = y)
+    (domains : ExactListing domain p)
+    (images : ExactListing im (finiteImage p a))
+    (kernels : ExactListing ker (finiteKernel p a zero)) :
+    domain.length = im.length * ker.length :=
+  (exactListingCountInvariant domain (gridListing (fun y k => addX k (lift y)) im ker) p
+    domains (fiberProductExact p a addX addY zero lift im ker closed linear cancelX
+      zeroLeft selfZero represent images kernels)).trans
+    (fiberProductCount addX lift im ker)
+
+-- Any supplied exact Boolean coordinate parametrization fixes the count,
+-- independently of the ordering or construction of the other enumeration.
+theorem coordinateCountInvariant {A : Type} (n : Nat) (f : List Bool → A)
+    (p : A → Prop) (xs : List A) (listing : ExactListing xs p)
+    (injective : ∀ a b, a.length = n → b.length = n → f a = f b → a = b)
+    (cover : ∀ y, p y ↔ ∃ x : List Bool, x.length = n ∧ f x = y) :
+    xs.length = 2^n :=
+  (exactListingCountInvariant xs ((bitVectors n).map f) p listing
+    (mapExactListing f (bitVectors n) (fun x => x.length = n) p
+      (bitVectorsExact n) injective cover)).trans
+    ((listMapLength f (bitVectors n)).trans (bitVectorsCount n))
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -1386,3 +1495,9 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.fiberProductExact
 #print axioms Palace.GraphContract.fiberProductCount
 #print axioms Palace.GraphContract.eulerCountBalance
+
+#print axioms Palace.GraphContract.distinctRemove
+#print axioms Palace.GraphContract.distinctSameLength
+#print axioms Palace.GraphContract.exactListingCountInvariant
+#print axioms Palace.GraphContract.finiteFiberCardinality
+#print axioms Palace.GraphContract.coordinateCountInvariant
