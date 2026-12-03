@@ -60,3 +60,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Acceptance and integration consolidation
 
 [Phase VIII acceptance ledger](docs/ACCEPTANCE.md) defines measurable software and independent evaluation gates, introduces a CI audit of all eight pinned upstream checkouts, and supports optional evidence-byte binding for external software observations.
+
+## Synthetic software integration
+
+[Phase IX integration](docs/SYNTHETIC_INTEGRATION.md) configures CI for eight fixed synthetic software examples in separate platform-specific runtime environments. Execution success must be confirmed by actual workflow results; this does not provide scientific validation.
