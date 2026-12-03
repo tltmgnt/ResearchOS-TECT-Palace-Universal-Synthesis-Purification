@@ -296,6 +296,84 @@ theorem endpointsFromCycle (edges order : List (Nat × Nat)) (x : Nat → Bool)
     | tail _ hm =>
       exact ih (fun r hr => h r (List.Mem.tail (promoteAt p.2 (incidenceAt p.1 0 edges)) hr)) q hm
 
+-- Undirected reachability is the reflexive, symmetric, transitive closure
+-- of membership in the supplied numeric endpoint list.
+inductive Reach (edges : List (Nat × Nat)) : Nat → Nat → Prop where
+  | refl (a : Nat) : Reach edges a a
+  | edge {a b : Nat} : (a,b) ∈ edges → Reach edges a b
+  | symm {a b : Nat} : Reach edges a b → Reach edges b a
+  | trans {a b c : Nat} : Reach edges a b → Reach edges b c → Reach edges a c
+
+inductive LabelEdges (label : Nat → Nat) : List (Nat × Nat) → Prop where
+  | nil : LabelEdges label []
+  | cons {p : Nat × Nat} {ps : List (Nat × Nat)} :
+      label p.1 = label p.2 → LabelEdges label ps → LabelEdges label (p :: ps)
+
+theorem edgeLabel {label : Nat → Nat} {edges : List (Nat × Nat)}
+    (h : LabelEdges label edges) :
+    ∀ p, p ∈ edges → label p.1 = label p.2 := by
+  induction h with
+  | nil =>
+    intro p hp
+    cases hp
+  | @cons p ps hp _prior ih =>
+    intro q hq
+    cases hq with
+    | head => exact hp
+    | tail _ hm => exact ih q hm
+
+theorem reachPreservesLabel {edges : List (Nat × Nat)} {label : Nat → Nat}
+    (consistent : LabelEdges label edges) {a b : Nat} (h : Reach edges a b) :
+    label a = label b := by
+  induction h with
+  | refl a => rfl
+  | @edge a b mem => exact edgeLabel consistent (a,b) mem
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih1 ih2 => exact ih1.trans ih2
+
+inductive RootPaths (edges : List (Nat × Nat)) (label : Nat → Nat) :
+    List Nat → Prop where
+  | nil : RootPaths edges label []
+  | cons {v : Nat} {vs : List Nat} :
+      Reach edges v (label v) → RootPaths edges label vs →
+      RootPaths edges label (v :: vs)
+
+theorem rootPath {edges : List (Nat × Nat)} {label : Nat → Nat} {vertices : List Nat}
+    (h : RootPaths edges label vertices) :
+    ∀ v, v ∈ vertices → Reach edges v (label v) := by
+  induction h with
+  | nil =>
+    intro v hv
+    cases hv
+  | @cons v vs hv _prior ih =>
+    intro w hw
+    cases hw with
+    | head => exact hv
+    | tail _ hm => exact ih w hm
+
+theorem componentPartition {edges : List (Nat × Nat)} {label : Nat → Nat}
+    {vertices : List Nat} (consistent : LabelEdges label edges)
+    (paths : RootPaths edges label vertices) (a b : Nat)
+    (ha : a ∈ vertices) (hb : b ∈ vertices) :
+    Reach edges a b ↔ label a = label b := by
+  constructor
+  · exact reachPreservesLabel consistent
+  · intro equal
+    have pa := rootPath paths a ha
+    have pb := rootPath paths b hb
+    rw [equal] at pa
+    exact Reach.trans pa (Reach.symm pb)
+
+def hasLabel (a : Nat) : List Nat → Bool
+  | [] => false
+  | b :: bs => (a == b) || hasLabel a bs
+
+def distinctLabels : List Nat → List Nat
+  | [] => []
+  | a :: xs =>
+    let rest := distinctLabels xs
+    if hasLabel a rest then rest else a :: rest
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -315,3 +393,8 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.parityPromoteAt
 #print axioms Palace.GraphContract.cycleFromEndpoints
 #print axioms Palace.GraphContract.endpointsFromCycle
+
+#print axioms Palace.GraphContract.edgeLabel
+#print axioms Palace.GraphContract.reachPreservesLabel
+#print axioms Palace.GraphContract.rootPath
+#print axioms Palace.GraphContract.componentPartition
