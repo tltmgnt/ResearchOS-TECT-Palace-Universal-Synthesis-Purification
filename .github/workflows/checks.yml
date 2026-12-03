@@ -17,12 +17,26 @@ jobs:
           ref: f0a0f42d09b532ae797e0497d8e089f21f7cb2cd
           path: .canonical-core
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/REMETHEON-AI
+          ref: eec518c3842d8a45faf859582ef0e90500900704
+          path: .remetheon-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/TopoRepair-Universal
+          ref: 65d04ec12495374a79572614496fec4020a3a27e
+          path: .toporepair-core
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m unittest discover -s tests -v
         env:
           PALACE_CANONICAL_CORE: .canonical-core
+          PALACE_REMETHEON: .remetheon-core
+          PALACE_TOPOREPAIR: .toporepair-core
       - run: python -m palace demo runs/demo
       - run: python -m palace verify runs/demo
       - run: python -m tect_bridge run --bundle runs/demo --core .canonical-core --output runs/tect
@@ -37,6 +51,39 @@ jobs:
       - run: python -m replay_benchmark verify runs/benchmark
       - run: python -m release_rehearsal run --core .canonical-core --output runs/release
       - run: python -m release_rehearsal verify --core .canonical-core --output runs/release
+      - run: python -m remetheon_bridge run --bundle runs/demo --remetheon .remetheon-core --output runs/remetheon-preflight
+      - run: python -m remetheon_bridge verify --bundle runs/demo --remetheon .remetheon-core --output runs/remetheon-preflight
+      - name: Generate and replay software-only advisory plans
+        run: |
+          for scenario in kernel_control_failure source_pin_change graph_contract_change release_readiness; do
+            python -m governed_gap_planning run --toporepair .toporepair-core --scenario "$scenario" --output "runs/advisory/$scenario"
+            python -m governed_gap_planning verify --toporepair .toporepair-core --scenario "$scenario" --output "runs/advisory/$scenario"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-software-advisory-python-${{ matrix.python-version }}
+          path: runs/advisory/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Persist and freshly replay mathematical evidence
+        run: |
+          RID=$(python -m proof_memory --db runs/math-memory.sqlite admit --bundle runs/demo --remetheon .remetheon-core)
+          python -m proof_memory --db runs/math-memory.sqlite candidates --bundle runs/demo
+          python -m proof_memory --db runs/math-memory.sqlite replay "$RID" --bundle runs/demo --remetheon .remetheon-core --output runs/math-memory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-mathematical-memory-python-${{ matrix.python-version }}
+          path: |
+            runs/math-memory/
+            runs/math-memory.sqlite
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-remetheon-preflight-python-${{ matrix.python-version }}
+          path: runs/remetheon-preflight/
+          if-no-files-found: error
+          retention-days: 14
       - run: python -m evidence_topology run --bundle runs/demo --output runs/topology
       - run: python -m evidence_topology verify --bundle runs/demo --output runs/topology
       - run: python -m evidence_topology run --db runs/work.sqlite --record-id demo-v1 --output runs/history-topology

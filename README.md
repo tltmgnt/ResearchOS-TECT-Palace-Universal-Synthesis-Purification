@@ -68,3 +68,23 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Evidence topology
 
 [Phase XII evidence topology](docs/EVIDENCE_TOPOLOGY.md) derives typed claim, evidence, provenance and review graphs from verified synthetic bundles or workbench history. It reports graph invariants, missing gates and repeated evidence relationships without inferring scientific validity or reviewer independence.
+
+## REMETHEON mathematical assurance bridge
+
+[Phase XIII](docs/REMETHEON_BRIDGE.md) cross-checks the synthetic evidence projection with finite F2 incidence rank and invokes the exact pinned REMETHEON bounded graph verifier. Default CI runs Python preflight only; optional Lean kernel replay is separately scoped.
+
+## Mathematical evidence memory
+
+[Phase XIV](docs/PROOF_MEMORY.md) stores content-addressed scoped REMETHEON bridge artifacts, requires fresh replay before use, tracks proof obligations and supports local quarantine. This is not the general REMETHEON theorem-memory API.
+
+## Scoped Lean kernel verification
+
+[Phase XV](docs/KERNEL_CERTIFICATION.md) adds dedicated actual Lean 4.14.0 CI, exact finite theorem inventory and manifest binding, a false-proposition negative control, and kernel-mode memory replay. The workflow must succeed before claiming a checked scoped certificate; full-graph and scientific validation remain separate.
+
+## Governed software gap planning
+
+[Phase XVI](docs/GOVERNED_GAP_PLANNING.md) invokes the pinned TopoRepair advisory planner for four fixed software verification scenarios, checks reachability and ordering independently, and generates replayable manual-review checklists. No repair execution or scientific acceptance is provided.
+
+## Unified mathematical assurance release
+
+[Phase XVII](docs/MATHEMATICAL_RELEASE.md) adds a consolidated synthetic release rehearsal (0.2.0-rc.1 candidate label) requiring fresh scoped Lean kernel replay, graph and history replay, mathematical memory and all four software advisory plans. Upstream federation remains a separate CI workflow; release disposition HOLD and scientific status UNASSURED.

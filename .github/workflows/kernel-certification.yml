@@ -1,0 +1,78 @@
+name: Scoped Lean kernel verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/REMETHEON-AI
+          ref: eec518c3842d8a45faf859582ef0e90500900704
+          path: .remetheon-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/ResearchOs
+          ref: f0a0f42d09b532ae797e0497d8e089f21f7cb2cd
+          path: .canonical-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/TopoRepair-Universal
+          ref: 65d04ec12495374a79572614496fec4020a3a27e
+          path: .toporepair-core
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Obtain version-pinned Lean release
+        shell: bash
+        run: |
+          mkdir -p runs/kernel-toolchain
+          curl --fail --location --retry 3 --max-time 300 https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          sha256sum "$RUNNER_TEMP/lean.tar.zst" > runs/kernel-toolchain/archive-observed.sha256
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          LEAN="$RUNNER_TEMP/lean-4.14.0-linux/bin/lean"
+          "$LEAN" --version | tee runs/kernel-toolchain/version.txt
+          echo "PALACE_LEAN=$LEAN" >> "$GITHUB_ENV"
+      - name: Actual kernel replay and negative controls
+        run: python -m unittest discover -s tests -p test_kernel_certification.py -v
+        env:
+          PALACE_REMETHEON: .remetheon-core
+      - name: Generate and replay scoped kernel certificate
+        run: |
+          python -m palace demo runs/demo
+          python -m remetheon_bridge run --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN" --output runs/kernel
+          python -m remetheon_bridge verify --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN" --output runs/kernel
+      - name: Persist and freshly replay kernel memory
+        run: |
+          RID=$(python -m proof_memory --db runs/kernel-memory.sqlite admit --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN")
+          python -m proof_memory --db runs/kernel-memory.sqlite replay "$RID" --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN" --output runs/kernel-memory
+      - name: Unified mathematical release rehearsal and fresh verification
+        run: |
+          python -m mathematical_release run --core .canonical-core --remetheon .remetheon-core --toporepair .toporepair-core --lean "$PALACE_LEAN" --output runs/math-release
+          python -m mathematical_release verify --core .canonical-core --remetheon .remetheon-core --toporepair .toporepair-core --lean "$PALACE_LEAN" --output runs/math-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-unified-mathematical-release
+          path: |
+            runs/math-release/
+            runs/kernel-toolchain/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-scoped-kernel-evidence
+          path: |
+            runs/kernel/
+            runs/kernel-memory/
+            runs/kernel-memory.sqlite
+            runs/kernel-toolchain/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,169 @@
+"""Unified synthetic mathematical assurance release rehearsal; no release authorization."""
+import argparse
+from contextlib import closing
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+import evidence_topology as topology
+import governed_gap_planning as advisory
+import palace
+import proof_memory as memory
+import release_rehearsal as base
+import remetheon_bridge as bridge
+import tect_bridge
+
+VERSION = "0.2.0-rc.1"
+TOP = {"base","topology","history-topology","preflight","kernel-memory",
+       "memory.sqlite","advisory","release.json","release-manifest.json"}
+
+def exact_files(root, expected):
+    root=Path(root)
+    palace.require(root.is_dir() and not root.is_symlink(),"invalid component directory")
+    actual=list(root.iterdir())
+    palace.require(all(p.is_file() and not p.is_symlink() for p in actual)
+                   and {p.name for p in actual}==set(expected),"component file set mismatch")
+    for name,data in expected.items():
+        palace.require(palace.read(root/name)==data,"component replay mismatch: "+name)
+
+def check_inventory(root, expected_digest=None):
+    root=Path(root)
+    observed=base.inventory(root)
+    raw=palace.read(root/"release-manifest.json")
+    if expected_digest is not None:
+        palace.require(palace.digest(raw)==expected_digest,"external manifest digest mismatch")
+    palace.require(palace.decode(raw)==observed,"unified manifest mismatch")
+    palace.require({p.name for p in root.iterdir()}==TOP,"unexpected unified release entries")
+    return observed
+
+def summary(base_report, topology_report, upstream, obligations, plans, rid):
+    palace.require(upstream["kernel_checked"] is True
+                   and upstream["formal_theorem_count"]==6,"expected six scoped theorem checks")
+    palace.require(all(p["release_disposition"]=="HOLD" and p["execution_authorized"] is False
+                       and p["verified_gate_count"]==0 for p in plans.values()),"advisory scope violation")
+    states={x["id"]:x["status"] for x in obligations["obligations"]}
+    palace.require(states["kernel"]=="kernel_replay_passed"
+                   and all(states[x]=="not_established" for x in
+                           ("whole_graph","semantics","independence","science")),
+                   "obligation scope violation")
+    return {"schema_version":1,"release_candidate":VERSION,
+            "basis":"fixed synthetic software rehearsal only",
+            "scientific_status":"UNASSURED","authorization":"NONE",
+            "release_disposition":"HOLD",
+            "components":{"base_release":"replayed","typed_evidence_graph":"replayed",
+                          "historical_graph":"replayed","remetheon_preflight":"replayed",
+                          "scoped_kernel_memory":"fresh_kernel_replay_matched",
+                          "software_advisory":"replayed",
+                          "upstream_federation":"not_executed_in_this_rehearsal"},
+            "pinned_federation_sources":base_report["pinned_sources"],
+            "remetheon_commit":bridge.COMMIT,"toporepair_commit":advisory.COMMIT,
+            "benchmark_metrics":base_report["benchmark_metrics"],
+            "evidence_projection":{k:topology_report["evidence_projection"][k] for k in
+                                   ("vertices","undirected_edges","beta0","beta1")},
+            "kernel":{"theorem_count":upstream["formal_theorem_count"],
+                      "theorem_names":sorted(upstream["transitive_axioms"]),
+                      "lean_version":upstream["lean_version"],
+                      "full_graph_kernel_certified":False,"h0_kernel_certified":False,
+                      "memory_id":rid},
+            "obligations":obligations["obligations"],
+            "advisory_impact_counts":{k:len(v["affected"]) for k,v in sorted(plans.items())},
+            "external_blockers":["Independent held-out software evaluation and licensing review",
+                                 "Authenticated external provenance and toolchain trust",
+                                 "Current-revision CI, review and release approval",
+                                 "Full-graph theorem and formalization fidelity",
+                                 "Independent scientific evidence and qualified external assessment"]}
+
+def check_components(root, core, remetheon, toporepair, lean):
+    palace.require(bool(lean),"actual Lean required for unified mathematical rehearsal")
+    base_report=base.verify(root/"base",core)
+    demo=root/"base"/"demo"
+    with tempfile.TemporaryDirectory() as tmp:
+        fixed=Path(tmp)/"demo"
+        palace.demo(fixed)
+        base.compare_tree(demo,fixed)
+    snapshots=topology.bundle_snapshots(demo)
+    topology.verify(snapshots,root/"topology")
+    history=topology.history_snapshots(root/"base"/"workbench.sqlite",base.RECORD)
+    topology.verify(history,root/"history-topology")
+    bridge.verify(snapshots,remetheon,root/"preflight")
+    with closing(base.read_db(root/"memory.sqlite")) as db:
+        palace.require(db.execute("PRAGMA user_version").fetchone()[0]==1
+                       and db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
+                       and db.execute("PRAGMA foreign_key_check").fetchone() is None,
+                       "memory database integrity failure")
+        ids=memory.candidates(db,snapshots,lean)
+        palace.require(len(ids)==1 and db.execute("SELECT COUNT(*) FROM entries").fetchone()[0]==1
+                       and db.execute("SELECT COUNT(*) FROM quarantine").fetchone()[0]==0,
+                       "unexpected memory inventory")
+        rid=ids[0]
+        files=memory.replay(db,rid,snapshots,remetheon,lean)
+    exact_files(root/"kernel-memory",files)
+    plans={}
+    palace.require({p.name for p in (root/"advisory").iterdir()}==set(advisory.SCENARIOS),
+                   "unexpected advisory scenario inventory")
+    for name in sorted(advisory.SCENARIOS):
+        advisory.verify(toporepair,name,root/"advisory"/name)
+        plans[name]=palace.decode(palace.read(root/"advisory"/name/"plan.json"))
+    return summary(base_report,palace.decode(palace.read(root/"topology"/"report.json")),
+                   palace.decode(files["upstream-report.json"]),
+                   palace.decode(files["obligations.json"]),plans,rid)
+
+def run(root,core,remetheon,toporepair,lean):
+    palace.require(bool(lean),"actual Lean required for unified mathematical rehearsal")
+    root=Path(root)
+    root.mkdir(parents=True,exist_ok=False)
+    base.run(root/"base",core)
+    snapshots=topology.bundle_snapshots(root/"base"/"demo")
+    palace.write_bundle(topology.build(snapshots),root/"topology")
+    history=topology.history_snapshots(root/"base"/"workbench.sqlite",base.RECORD)
+    palace.write_bundle(topology.build(history),root/"history-topology")
+    palace.write_bundle(bridge.build(snapshots,remetheon),root/"preflight")
+    with closing(memory.connect(root/"memory.sqlite")) as db:
+        rid=memory.admit(db,snapshots,remetheon,lean)
+        files=memory.replay(db,rid,snapshots,remetheon,lean)
+    palace.write_bundle(files,root/"kernel-memory")
+    for name in sorted(advisory.SCENARIOS):
+        palace.write_bundle(advisory.build(toporepair,name),root/"advisory"/name)
+    report=check_components(root,core,remetheon,toporepair,lean)
+    (root/"release.json").write_bytes(palace.encode(report))
+    (root/"release-manifest.json").write_bytes(palace.encode(base.inventory(root)))
+    return report
+
+def verify(root,core,remetheon,toporepair,lean,expected_digest=None):
+    root=Path(root)
+    observed=check_inventory(root,expected_digest)
+    report=check_components(root,core,remetheon,toporepair,lean)
+    palace.require(palace.read(root/"release.json")==palace.encode(report),"unified summary mismatch")
+    palace.require(check_inventory(root,expected_digest)==observed,"release changed during verification")
+    return report
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("mode",choices=("run","verify"))
+    for key in ("core","remetheon","toporepair","lean","output"):
+        p.add_argument("--"+key,required=True)
+    p.add_argument("--expected-manifest-sha256")
+    a=p.parse_args(argv)
+    try:
+        root=Path(a.output)
+        palace.require(not root.is_symlink(),"symlinked output")
+        palace.require(not any(root.resolve().is_relative_to(Path(x).resolve()) for x in
+                               (a.core,a.remetheon,a.toporepair)),"output inside source checkout")
+        palace.require(a.mode=="verify" or a.expected_manifest_sha256 is None,"external digest is verification-only")
+        lean=shutil.which(a.lean)
+        palace.require(lean is not None,"trusted Lean executable required")
+        lean=str(Path(lean).absolute())
+        core=tect_bridge.load_core(Path(a.core).resolve())
+        args=(root,core,a.remetheon,a.toporepair,lean)
+        report=run(*args) if a.mode=="run" else verify(*args,a.expected_manifest_sha256)
+        print(palace.encode(report).decode())
+        return 0
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error,subprocess.SubprocessError) as exc:
+        print("Blocked: "+str(exc),file=sys.stderr)
+        return 2
+
+if __name__=="__main__":
+    raise SystemExit(main())
