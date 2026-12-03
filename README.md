@@ -140,3 +140,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Constructive kernel and image coordinates
 
 [Phase XXX](docs/KERNEL_IMAGE_COORDINATES.md) adds exact-length splitting, zero-padded block action and unique kernel/image coordinate certificates for the fixed synthetic boundary operators in RC14. General cardinality, dimension and arbitrary-map rank-nullity theorems remain open.
+
+## Finite cardinality certificates
+
+[Phase XXXI](docs/FINITE_CARDINALITY.md) adds constructive duplicate-free Boolean-vector listings, exact kernel/image listing proofs and concrete cardinality-product certificates in RC15. The corrected RC14 control and RC15 kernel/release execution require confirmation; general dimension and arbitrary-map rank-nullity remain open.
