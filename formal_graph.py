@@ -15,7 +15,10 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.parityZero","Palace.GraphContract.scheduleZero",
             "Palace.GraphContract.forestZeroFromSchedule","Palace.GraphContract.reconstructFromSchedule",
             "Palace.GraphContract.knownListMember","Palace.GraphContract.scheduleStepFromList",
-            "Palace.GraphContract.coveredZeroOnRows"]
+            "Palace.GraphContract.coveredZeroOnRows",
+            "Palace.GraphContract.incidenceParity","Palace.GraphContract.paritySwapHead",
+            "Palace.GraphContract.parityPromoteAt","Palace.GraphContract.cycleFromEndpoints",
+            "Palace.GraphContract.endpointsFromCycle"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -168,6 +171,41 @@ def emit_schedule(name,case):
                  "    "+known_term(known,all_edges)+" x seedZero cycle"])
     return "\n".join(body),data
 
+def endpoint_order(case,data):
+    # Every vertex is present, including isolated vertices. Pivot position is
+    # relative to canonical increasing edge indices, not an authored row.
+    n=len(case["vertices"])
+    edges=case["edges"]
+    pivot={v:i for v,i in data["steps"]}
+    order=[]
+    for v in range(n):
+        canonical=[i for i,e in enumerate(edges) if v in e]
+        k=canonical.index(pivot[v]) if v in pivot else 0
+        expected=canonical[k:k+1]+canonical[:k]+canonical[k+1:]
+        palace.require(data["rows"][v]==expected,"endpoint row mismatch")
+        order.append([v,k])
+    return order
+
+def pair_list(pairs):
+    return "["+", ".join("("+str(a)+", "+str(b)+")" for a,b in pairs)+"]"
+
+def emit_endpoint_contract(name,case,data):
+    prefix=name+"_trace"
+    order=endpoint_order(case,data)
+    all_edges=nat_list(list(range(len(case["edges"]))))
+    body=["def "+prefix+"_edges : List (Nat × Nat) := "+pair_list(case["edges"]),
+          "def "+prefix+"_order : List (Nat × Nat) := "+pair_list(order),
+          "theorem "+prefix+"_endpoint_rows : "+prefix+"_rows =",
+          "    Palace.GraphContract.rowsFor "+prefix+"_edges "+prefix+"_order := rfl",
+          "theorem "+prefix+"_endpoint_covered_zero (x : Nat → Bool)",
+          "    (seedZero : ∀ e, e ∈ ("+nat_list(data["seeds"])+" : List Nat) → x e = false)",
+          "    (cycle : Palace.GraphContract.endpointCycle "+prefix+"_edges "+prefix+"_order x) :",
+          "    ∀ e, e ∈ ("+all_edges+" : List Nat) → x e = false := by",
+          "  apply "+prefix+"_covered_zero x seedZero",
+          "  rw ["+prefix+"_endpoint_rows]",
+          "  exact Palace.GraphContract.cycleFromEndpoints "+prefix+"_edges "+prefix+"_order x cycle"]
+    return "\n".join(body),order
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -180,12 +218,17 @@ def source_for(snapshots):
         parts.append(emit_case(name,case))
         trace, data=emit_schedule(name,case)
         parts.append(trace)
+        endpoint,order=emit_endpoint_contract(name,case,data)
+        parts.append(endpoint)
+        names.extend("Palace.FullProjection."+name+s for s in ("_trace_endpoint_rows","_trace_endpoint_covered_zero"))
         names.append("Palace.FullProjection."+name+"_trace_covered_zero")
         names.extend("Palace.FullProjection."+name+s for s in ("_reconstruction","_expansion"))
         cases[name]={"vertices":len(case["vertices"]),"edges":len(case["edges"]),
                      "beta1":case["metrics"]["beta1"],
                      "witness_sha256":palace.digest(palace.encode(case)),
                      "schedule":data,
+                     "endpoint_order":order,
+                     "endpoint_input_sha256":palace.digest(palace.encode({"edges":case["edges"],"order":order})),
                      "schedule_sha256":palace.digest(palace.encode(data))}
     parts.append("end Palace.FullProjection")
     parts.extend("#print axioms "+n for n in names if n not in ABSTRACT)
@@ -217,7 +260,7 @@ def build(snapshots,lean):
                        "full projection kernel rejected: "+(run.stdout+run.stderr)[-3000:])
         axioms=parse_axioms(run.stdout,names)
         palace.require(path.read_bytes()==code,"proof source changed during replay")
-    report={"schema_version":1,"status":"kernel_checked_schedule_instances_and_fixed_projection_cycle_spaces",
+    report={"schema_version":1,"status":"kernel_checked_endpoint_incidence_schedule_and_fixed_projection_cycle_spaces",
             "basis":"synthetic software graphs only","scientific_status":"UNASSURED",
             "authorization":"NONE","lean_version":ver.stdout.strip().splitlines()[0],
             "theorem_names":names,"transitive_axioms":axioms,
@@ -225,11 +268,13 @@ def build(snapshots,lean):
             "general_graph_theorem_unconditional":False,
             "forest_zero_derived_from_elimination_schedule":True,
             "fixed_projection_schedule_instances_kernel_checked":True,
+            "fixed_projection_endpoint_rows_kernel_checked":True,
+            "endpoint_cycle_row_cycle_equivalence_kernel_checked":True,
             "all_spanning_forests_admit_schedule_formally_proved":False,
             "python_implementation_formally_refined":False,
             "h0_kernel_certified":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
-                           "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; incidence-row translation from Python remains a trusted mapping.",
+                           "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

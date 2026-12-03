@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),15)
+        self.assertEqual(len(names),24)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -76,6 +76,7 @@ class GraphContractTests(unittest.TestCase):
                 known.add(i)
             self.assertEqual(known,set(range(len(edges))))
             self.assertEqual(sorted(data["done"]),list(range(len(edges))))
+            self.assertEqual([v for v,k in formal.endpoint_order(case,data)],list(range(5)))
             for v,row in enumerate(data["rows"]):
                 self.assertEqual(sorted(row),[i for i,e in enumerate(edges) if v in e])
 
@@ -94,7 +95,9 @@ class GraphContractTests(unittest.TestCase):
             code,data=formal.emit_schedule(name,case)
             self.assertEqual(len(data["seeds"]),0 if name=="full_graph" else 3)
             parts.append(code)
-            names.append("Palace.FullProjection."+name+"_trace_covered_zero")
+            endpoint,order=formal.emit_endpoint_contract(name,case,data)
+            parts.append(endpoint)
+            names.extend("Palace.FullProjection."+name+s for s in ("_trace_covered_zero","_trace_endpoint_rows","_trace_endpoint_covered_zero"))
         parts.append("end Palace.FullProjection")
         parts.extend("#print axioms "+n for n in names)
         path=self.root/"TraceFixtures.lean"
@@ -103,6 +106,31 @@ class GraphContractTests(unittest.TestCase):
                            capture_output=True,text=True,timeout=120)
         self.assertEqual(run.returncode,0,run.stdout+run.stderr)
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
+    def test_endpoint_rows_reject_missing_edge(self):
+        edges=[[0,1],[0,2],[1,2]]
+        case={"vertices":list(range(4)),"edges":edges,
+              "certificate":witnesses.make_certificate(4,edges)}
+        data=formal.schedule_data(case)
+        self.assertEqual(formal.endpoint_order(case,data)[3],[3,0])
+        data["rows"][0].pop()
+        with self.assertRaisesRegex(ValueError,"endpoint row mismatch"):
+            formal.endpoint_order(case,data)
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_kernel_rejects_false_endpoint_row_equality(self):
+        # The row [0] falsely omits edge 1 incident on vertex 0.
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        path=self.root/"FalseRow.lean"
+        for row,expected in (("[[0, 1]]",True),("[[0]]",False)):
+            path.write_text(contract+"\n theorem endpointControl : ("+row+
+                " : List (List Nat)) = Palace.GraphContract.rowsFor [(0,1),(0,2)] [(0,0)] := rfl\n",
+                encoding="utf-8")
+            run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                               capture_output=True,text=True,timeout=120)
+            self.assertEqual(run.returncode==0,expected,run.stdout+run.stderr)
+            if not expected:
+                self.assertIn("error:",run.stdout+run.stderr)
 
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
@@ -115,7 +143,9 @@ class GraphContractTests(unittest.TestCase):
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),15)
+        self.assertEqual(len(report["theorem_names"]),24)
+        self.assertTrue(report["fixed_projection_endpoint_rows_kernel_checked"])
+        self.assertTrue(report["endpoint_cycle_row_cycle_equivalence_kernel_checked"])
         self.assertTrue(report["fixed_projection_schedule_instances_kernel_checked"])
         self.assertTrue(report["forest_zero_derived_from_elimination_schedule"])
         self.assertFalse(report["all_spanning_forests_admit_schedule_formally_proved"])
