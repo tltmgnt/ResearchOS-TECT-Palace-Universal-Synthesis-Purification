@@ -80,3 +80,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Scoped Lean kernel verification
 
 [Phase XV](docs/KERNEL_CERTIFICATION.md) adds dedicated actual Lean 4.14.0 CI, exact finite theorem inventory and manifest binding, a false-proposition negative control, and kernel-mode memory replay. The workflow must succeed before claiming a checked scoped certificate; full-graph and scientific validation remain separate.
+
+## Governed software gap planning
+
+[Phase XVI](docs/GOVERNED_GAP_PLANNING.md) invokes the pinned TopoRepair advisory planner for four fixed software verification scenarios, checks reachability and ordering independently, and generates replayable manual-review checklists. No repair execution or scientific acceptance is provided.
