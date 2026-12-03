@@ -27,3 +27,12 @@ The prototype records evidence bytes, declared provenance, claims and review blo
 | Dissimilar interfaces | Characterization of transition zones and independent performance evidence |
 
 No live instrument control, target discovery, experiment optimization, growth recipes, purification protocols, or physical deployment is included.
+
+## Intake and federation
+
+- [Evidence record schema and replay](docs/RECORDS.md)
+- [Eight upstream synthetic workflow adapters](docs/INTEGRATION.md)
+- [Local tests](tests/test_palace.py)
+- [GitHub Actions](../../actions)
+
+CI is configured for Python 3.11–3.13. A configured workflow is not a passing result. Upstream federation requires separately prepared and reviewed checkouts and virtual environments.
