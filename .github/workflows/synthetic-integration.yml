@@ -71,7 +71,7 @@ jobs:
       - name: Run fixed synthetic examples and their software verifiers
         run: python -m federation run --checkouts .upstreams --envs .upstream-envs --output runs/integration/federation
       - name: Verify retained software artifacts
-        run: python -m federation verify runs/integration/federation
+        run: python -m federation verify runs/integration/federation --require-completed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
