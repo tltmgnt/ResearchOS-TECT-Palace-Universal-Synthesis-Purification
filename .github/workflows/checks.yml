@@ -11,9 +11,35 @@ jobs:
         python-version: ['3.11', '3.12', '3.13']
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/ResearchOs
+          ref: f0a0f42d09b532ae797e0497d8e089f21f7cb2cd
+          path: .canonical-core
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m unittest discover -s tests -v
+        env:
+          PALACE_CANONICAL_CORE: .canonical-core
       - run: python -m palace demo runs/demo
       - run: python -m palace verify runs/demo
+      - run: python -m tect_bridge run --bundle runs/demo --core .canonical-core --output runs/tect
+      - run: python -m tect_bridge verify --bundle runs/demo --core .canonical-core --output runs/tect
+      - run: python -m workbench --db runs/work.sqlite save runs/demo --expected-version 0
+      - run: python -m workbench --db runs/work.sqlite review demo-v1 1 --reviewer demo-reviewer --note "Synthetic review" --disposition question
+      - run: python -m workbench --db runs/work.sqlite verify demo-v1
+      - run: python -m workbench --db runs/work.sqlite export demo-v1 1 runs/export
+      - run: python -m palace verify runs/export
+      - run: python -m workbench --db runs/work.sqlite dashboard runs/workbench.html
+      - run: python -m replay_benchmark run runs/benchmark
+      - run: python -m replay_benchmark verify runs/benchmark
+      - run: python -m release_rehearsal run --core .canonical-core --output runs/release
+      - run: python -m release_rehearsal verify --core .canonical-core --output runs/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-synthetic-release-python-${{ matrix.python-version }}
+          path: runs/release/
+          if-no-files-found: error
+          retention-days: 14

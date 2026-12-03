@@ -36,3 +36,19 @@ No live instrument control, target discovery, experiment optimization, growth re
 - [GitHub Actions](../../actions)
 
 CI is configured for Python 3.11–3.13. A configured workflow is not a passing result. Upstream federation requires separately prepared and reviewed checkouts and virtual environments.
+
+## Canonical TECT interoperability
+
+See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller, synthetic metadata mapping, deterministic replay and explicit scientific blockers.
+
+## Persistent research workbench
+
+[Phase IV workbench](docs/WORKBENCH.md) stores versioned synthetic bundles and declared review history in SQLite, supports replay export, and generates an offline expandable dashboard.
+
+## Reproducibility benchmark
+
+[Phase V benchmark](docs/BENCHMARK.md) compares three software-integrity methods on nine fixed synthetic fixtures with deterministic reports and explicit authenticity limitations.
+
+## Unified release rehearsal
+
+[Phase VI release candidate](docs/RELEASE.md) runs the synthetic core, canonical replay, local workbench, export and benchmark in one command. CI retains synthetic run artifacts. The optional upstream federation and independent scientific assessment remain separate.
