@@ -13,7 +13,9 @@ import palace
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
 ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoefficients",
             "Palace.GraphContract.parityZero","Palace.GraphContract.scheduleZero",
-            "Palace.GraphContract.forestZeroFromSchedule","Palace.GraphContract.reconstructFromSchedule"]
+            "Palace.GraphContract.forestZeroFromSchedule","Palace.GraphContract.reconstructFromSchedule",
+            "Palace.GraphContract.knownListMember","Palace.GraphContract.scheduleStepFromList",
+            "Palace.GraphContract.coveredZeroOnRows"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -95,6 +97,77 @@ def emit_case(name,case):
                  "  cases b <;> exact "+tuple_proof(["rfl"]*n),""])
     return "\n".join(body)
 
+def nat_list(xs):
+    return "["+", ".join(str(x) for x in xs)+"]"
+
+def row_list(rows):
+    return "["+", ".join(nat_list(r) for r in rows)+"]"
+
+def member_term(items, index, render):
+    palace.require(0<=index<len(items),"invalid membership witness")
+    term="(List.Mem.head "+render(items[index+1:])+")"
+    for item in reversed(items[:index]):
+        # Explicit head value, not an equality decision or classical proof.
+        value=nat_list(item) if isinstance(item,list) else str(item)
+        term="(List.Mem.tail "+value+" "+term+")"
+    return term
+
+def known_term(known, items):
+    term="Palace.GraphContract.KnownList.nil"
+    for i in reversed(items):
+        palace.require(i in known,"unknown elimination input")
+        term="(Palace.GraphContract.KnownList.cons "+member_term(known,known.index(i),nat_list)+" "+term+")"
+    return term
+
+def schedule_data(case):
+    n=len(case["vertices"]);edges=case["edges"];cert=case["certificate"]
+    witnesses.check_certificate(n,edges,cert)
+    palace.require(1<=n<=32 and len(edges)<=32,"schedule proof scope exceeds bounds")
+    seeds=sorted(set(range(len(edges)))-set(cert["forest"]))
+    rows=[[i for i,edge in enumerate(edges) if v in edge] for v in range(n)]
+    steps=leaf_order(n,edges,cert["forest"])
+    known=list(seeds)
+    used_vertices=set()
+    for v,i in steps:
+        palace.require(v not in used_vertices and i in rows[v] and i not in known,
+                       "invalid elimination pivot")
+        others=[j for j in rows[v] if j!=i]
+        palace.require(all(j in known for j in others),"invalid elimination dependencies")
+        rows[v]=[i]+others
+        known.insert(0,i)
+        used_vertices.add(v)
+    palace.require(sorted(known)==list(range(len(edges))),"incomplete schedule")
+    return {"rows":rows,"seeds":seeds,"steps":[list(s) for s in steps],"done":known}
+
+def emit_schedule(name,case):
+    palace.require(name in NAMES,"unsupported projection name")
+    data=schedule_data(case)
+    rows=data["rows"];seeds=data["seeds"]
+    prefix=name+"_trace"
+    relation="(Palace.GraphContract.incidenceRow "+prefix+"_rows)"
+    body=["def "+prefix+"_rows : List (List Nat) := "+row_list(rows),
+          "theorem "+prefix+"_s0 : Palace.GraphContract.Schedule "+relation+" "+nat_list(seeds)+" "+nat_list(seeds)+" :=",
+          "  Palace.GraphContract.Schedule.start"]
+    known=list(seeds)
+    for k,(v,i) in enumerate(data["steps"],1):
+        others=rows[v][1:]
+        new=[i]+known
+        body.extend(["theorem "+prefix+"_s"+str(k)+" : Palace.GraphContract.Schedule "+relation+" "+nat_list(seeds)+" "+nat_list(new)+" :=",
+                     "  Palace.GraphContract.scheduleStepFromList",
+                     "    "+prefix+"_s"+str(k-1),
+                     "    (show Palace.GraphContract.KnownList "+nat_list(known)+" "+nat_list(others)+" from "+known_term(known,others)+")",
+                     "    (show Palace.GraphContract.incidenceRow "+prefix+"_rows "+str(i)+" "+nat_list(others)+" from "+member_term(rows,v,row_list)+")"])
+        known=new
+    all_edges=list(range(len(case["edges"])))
+    body.extend(["theorem "+prefix+"_covered_zero (x : Nat → Bool)",
+                 "    (seedZero : ∀ e, e ∈ ("+nat_list(seeds)+" : List Nat) → x e = false)",
+                 "    (cycle : Palace.GraphContract.cycleOnRows "+prefix+"_rows x) :",
+                 "    ∀ e, e ∈ ("+nat_list(all_edges)+" : List Nat) → x e = false :=",
+                 "  Palace.GraphContract.coveredZeroOnRows "+prefix+"_rows "+nat_list(seeds)+" "+nat_list(known)+" "+nat_list(all_edges),
+                 "    "+prefix+"_s"+str(len(data["steps"])),
+                 "    "+known_term(known,all_edges)+" x seedZero cycle"])
+    return "\n".join(body),data
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -105,14 +178,19 @@ def source_for(snapshots):
     for name in NAMES:
         case=report["cases"][name]
         parts.append(emit_case(name,case))
+        trace, data=emit_schedule(name,case)
+        parts.append(trace)
+        names.append("Palace.FullProjection."+name+"_trace_covered_zero")
         names.extend("Palace.FullProjection."+name+s for s in ("_reconstruction","_expansion"))
         cases[name]={"vertices":len(case["vertices"]),"edges":len(case["edges"]),
                      "beta1":case["metrics"]["beta1"],
-                     "witness_sha256":palace.digest(palace.encode(case))}
+                     "witness_sha256":palace.digest(palace.encode(case)),
+                     "schedule":data,
+                     "schedule_sha256":palace.digest(palace.encode(data))}
     parts.append("end Palace.FullProjection")
     parts.extend("#print axioms "+n for n in names if n not in ABSTRACT)
     code=("\n".join(parts)+"\n").encode()
-    palace.require(len(code)<=120000,"generated source too large")
+    palace.require(len(code)<=500000,"generated source too large")
     return code,names,{"graph_witnesses_sha256":palace.digest(raw),"cases":cases,
                       "abstract_contract_sha256":palace.digest(contract.encode())}
 
@@ -139,18 +217,19 @@ def build(snapshots,lean):
                        "full projection kernel rejected: "+(run.stdout+run.stderr)[-3000:])
         axioms=parse_axioms(run.stdout,names)
         palace.require(path.read_bytes()==code,"proof source changed during replay")
-    report={"schema_version":1,"status":"kernel_checked_conditional_schedule_algebra_and_fixed_projection_cycle_spaces",
+    report={"schema_version":1,"status":"kernel_checked_schedule_instances_and_fixed_projection_cycle_spaces",
             "basis":"synthetic software graphs only","scientific_status":"UNASSURED",
             "authorization":"NONE","lean_version":ver.stdout.strip().splitlines()[0],
             "theorem_names":names,"transitive_axioms":axioms,
             "source_sha256":palace.digest(code),**binding,
             "general_graph_theorem_unconditional":False,
             "forest_zero_derived_from_elimination_schedule":True,
+            "fixed_projection_schedule_instances_kernel_checked":True,
             "all_spanning_forests_admit_schedule_formally_proved":False,
             "python_implementation_formally_refined":False,
             "h0_kernel_certified":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
-                           "Concrete formulas cover all edges of the two selected one-cycle projections only.",
+                           "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; incidence-row translation from Python remains a trusted mapping.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
