@@ -92,3 +92,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Complete projected graph witnesses
 
 [Phase XVIII](docs/GRAPH_WITNESSES.md) adds spanning-forest and fundamental-cycle witnesses for complete synthetic graph projections, an exhaustive five-vertex developer test oracle and integration into mathematical release rehearsal 0.2.0-rc.2. These Python checks are distinct from bounded Lean certificates; independent evaluation remains outstanding.
+
+## Formal graph contracts
+
+[Phase XIX](docs/FORMAL_GRAPH_CONTRACTS.md) adds conditional cycle-reconstruction algebra and actual Lean replay of complete fixed synthetic one-cycle projection formulas to RC3. General graph formal refinement, independent evaluation and scientific validation remain outstanding.
