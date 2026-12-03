@@ -76,3 +76,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Mathematical evidence memory
 
 [Phase XIV](docs/PROOF_MEMORY.md) stores content-addressed scoped REMETHEON bridge artifacts, requires fresh replay before use, tracks proof obligations and supports local quarantine. This is not the general REMETHEON theorem-memory API.
+
+## Scoped Lean kernel verification
+
+[Phase XV](docs/KERNEL_CERTIFICATION.md) adds dedicated actual Lean 4.14.0 CI, exact finite theorem inventory and manifest binding, a false-proposition negative control, and kernel-mode memory replay. The workflow must succeed before claiming a checked scoped certificate; full-graph and scientific validation remain separate.
