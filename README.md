@@ -40,3 +40,7 @@ CI is configured for Python 3.11–3.13. A configured workflow is not a passing 
 ## Canonical TECT interoperability
 
 See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller, synthetic metadata mapping, deterministic replay and explicit scientific blockers.
+
+## Persistent research workbench
+
+[Phase IV workbench](docs/WORKBENCH.md) stores versioned synthetic bundles and declared review history in SQLite, supports replay export, and generates an offline expandable dashboard.
