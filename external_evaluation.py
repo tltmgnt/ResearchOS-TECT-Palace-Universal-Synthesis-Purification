@@ -41,13 +41,32 @@ def evaluate(record):
                            "Expected labels and outcomes are supplied by the caller.",
                            "Counts are descriptive and do not establish scientific validity."]}
 
+def evaluate_with_evidence(record, evidence_dir):
+    """Check opaque software-test evidence bytes; do not execute or interpret them."""
+    report = evaluate(record)
+    root = Path(evidence_dir)
+    palace.require(root.is_dir() and not root.is_symlink(), "invalid evidence directory")
+    expected = {row["case"] + ".bin" for row in record["observations"]}
+    actual = {p.name for p in root.iterdir()}
+    palace.require(expected == actual, "evidence file set mismatch")
+    for row in record["observations"]:
+        path = root / (row["case"] + ".bin")
+        raw = palace.read(path)
+        palace.require(palace.digest(raw) == row["evidence_sha256"],
+                       "evidence digest mismatch: " + row["case"])
+    report["evidence_content"] = "byte_digests_matched_not_interpreted"
+    report["limitations"].append("Digest matching does not establish reviewer identity, truthful labels or actual method execution.")
+    return report
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("record")
     p.add_argument("output")
+    p.add_argument("--evidence-dir")
     args=p.parse_args(argv)
     try:
-        result=evaluate(palace.decode(palace.read(Path(args.record))))
+        record=palace.decode(palace.read(Path(args.record)))
+        result=evaluate_with_evidence(record,args.evidence_dir) if args.evidence_dir else evaluate(record)
         with Path(args.output).open("xb") as stream:
             stream.write(palace.encode(result))
         print(json.dumps(result,indent=2))
