@@ -1,0 +1,81 @@
+name: Pinned synthetic software integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/ResearchOS-TECT-Atomic-Precision-Synthesis-and-Heterogeneous-Integration
+          ref: bc55fba6147ebcd2b59aa4094b55ea4846f34cc3
+          path: .upstreams/ResearchOS-TECT-Atomic-Precision-Synthesis-and-Heterogeneous-Integration
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/ResearchOS-AI-Assisted-Biological-Research-Verification-Reproducibility-infrastructure
+          ref: edb7c16abda3479e4a78bead77a752208060dcf5
+          path: .upstreams/ResearchOS-AI-Assisted-Biological-Research-Verification-Reproducibility-infrastructure
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/-Topology-in-Physics-and-Materials-Science
+          ref: 58b23ddca8508edbe12a1d25d38f251fc0824a64
+          path: .upstreams/-Topology-in-Physics-and-Materials-Science
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/-Topology-for-Molecular-Structures-and-Chemistry
+          ref: c68f140add8a1aa6bb7f8926912ac3ab587d9053
+          path: .upstreams/-Topology-for-Molecular-Structures-and-Chemistry
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/TruthAI-Uncertainty-and-Calibration
+          ref: 1ba1e9f6837a0afb37177a36e2f75d0ab1edeb14
+          path: .upstreams/TruthAI-Uncertainty-and-Calibration
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/TruthAI-Human-Review
+          ref: d2734f64b2951590c32b89186a4e4196e1b3d0fb
+          path: .upstreams/TruthAI-Human-Review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/ManufacturingOS
+          ref: 19b8017b3fff4cb47c6300ca14cd43c94672960f
+          path: .upstreams/ManufacturingOS
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/-Topology-for-Computation-and-Formal-Verification
+          ref: 08c26b903b81c57a518dd4e02ee988236e9c6b6c
+          path: .upstreams/-Topology-for-Computation-and-Formal-Verification
+          persist-credentials: false
+      - name: Download only hash-pinned binary dependencies
+        run: |
+          mkdir -p runs/integration .wheelhouse
+          python -m pip --isolated download --only-binary=:all: --require-hashes --dest .wheelhouse --index-url https://pypi.org/simple -r locks/cp312-linux-x86_64-materials.txt
+          python -m pip --isolated download --only-binary=:all: --require-hashes --dest .wheelhouse --index-url https://pypi.org/simple -r locks/cp312-linux-x86_64-biology-records.txt
+      - name: Prepare isolated synthetic software environments
+        run: python -m synthetic_envs --checkouts .upstreams --envs .upstream-envs --wheelhouse .wheelhouse --output runs/integration/environment
+      - name: Run fixed synthetic examples and their software verifiers
+        run: python -m federation run --checkouts .upstreams --envs .upstream-envs --output runs/integration/federation
+      - name: Verify retained software artifacts
+        run: python -m federation verify runs/integration/federation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: palace-synthetic-integration
+          path: runs/integration/
+          if-no-files-found: warn
+          retention-days: 14
