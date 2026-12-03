@@ -490,7 +490,7 @@ def boundaryMatrix (vertices : List Nat) (edges : List (Nat × Nat)) : List (Lis
 theorem splitFactorImage {X R Y : Type}
     (a : X → Y) (b : R → Y) (c : X → R) (s : R → X)
     (factor : ∀ x, a x = b (c x))
-    (section : ∀ r, c (s r) = r) (y : Y) :
+    (rightInv : ∀ r, c (s r) = r) (y : Y) :
     (∃ x, a x = y) ↔ (∃ r, b r = y) := by
   constructor
   · intro h
@@ -501,7 +501,7 @@ theorem splitFactorImage {X R Y : Type}
     refine ⟨s r, ?_⟩
     calc
       a (s r) = b (c (s r)) := factor (s r)
-      _ = b r := congrArg b (section r)
+      _ = b r := congrArg b (rightInv r)
       _ = y := hr
 
 theorem splitFactorCoordinates {R Y : Type}
