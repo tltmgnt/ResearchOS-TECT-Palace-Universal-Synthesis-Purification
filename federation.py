@@ -1,0 +1,180 @@
+"""Palace research-assurance pilot: synthetic, offline, review-only.
+
+Runs documented example workflows in separate caller-prepared environments.
+No equipment, biological protocols, materials recipes, or scientific acceptance.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+# Observed fixture blob IDs, not full-source pins. Actual HEADs are recorded.
+# Each step is a fixed upstream CLI; no commands are accepted from input records.
+SPECS = {
+    "interfaces": (
+        "ResearchOS-TECT-Atomic-Precision-Synthesis-and-Heterogeneous-Integration",
+        {"examples/synthetic-stack.json": "adda7a0a5f043ac1dfbec854473fa6bb479e65f5"},
+        [["-m", "researchos_hi", "run", "examples/synthetic-stack.json", "--output", "{out}/bundle"],
+         ["-m", "researchos_hi", "verify", "{out}/bundle"]]),
+    "biology_records": (
+        "ResearchOS-AI-Assisted-Biological-Research-Verification-Reproducibility-infrastructure",
+        {"examples/synthetic_record.json": "8d9ab858451576e0be551e567ece3c192b40b5af"},
+        [["-m", "researchos_bio", "evaluate", "examples/synthetic_record.json", "--output", "{out}/report.json"],
+         ["-m", "researchos_bio", "verify", "examples/synthetic_record.json", "{out}/report.json"]]),
+    "idealized_materials": (
+        "-Topology-in-Physics-and-Materials-Science",
+        {"examples/model.json": "c1754dc9636413ff88b1a611a30cd779de467840",
+         "examples/requirements.json": "1783e79a050030014066cbc43b12b047652a1fa5"},
+        [["-m", "materials_topology", "analyze", "examples/model.json", "--requirements", "examples/requirements.json", "--output", "{out}/bundle"],
+         ["-m", "materials_topology", "verify", "{out}/bundle"]]),
+    "molecular_graph": (
+        "-Topology-for-Molecular-Structures-and-Chemistry",
+        {"examples/reference.json": "61a40797b87431f3fc9dfa79a906ee320618fc8e"},
+        [["-m", "molecular_topology", "analyze", "examples/reference.json", "--output", "{out}/bundle"],
+         ["-m", "molecular_topology", "verify", "{out}/bundle"]]),
+    "calibration": (
+        "TruthAI-Uncertainty-and-Calibration",
+        {"examples/binary.json": "50311a4f0e3dfda5694c8374769245e77b056476"},
+        [["-m", "uncertainty_calibration", "analyze", "examples/binary.json", "--output", "{out}/bundle"],
+         ["-m", "uncertainty_calibration", "verify", "{out}/bundle"]]),
+    "review": (
+        "TruthAI-Human-Review",
+        {"examples/review.json": "cc1fc388c410afa779f70a2f939ae7bb8da1adbf"},
+        [["-m", "human_review", "analyze", "examples/review.json", "--output", "{out}/bundle"],
+         ["-m", "human_review", "verify", "{out}/bundle"]]),
+    "manufacturing": (
+        "ManufacturingOS",
+        {"examples/offline_suite.py": "acac8386fbc4a7d4556c226e809e758a48b8e15c"},
+        [["-m", "examples.offline_suite", "--output", "{out}/bundle"],
+         ["-m", "examples.offline_suite_integrity", "{out}/bundle"]]),
+    "finite_model": (
+        "-Topology-for-Computation-and-Formal-Verification",
+        {"examples/model.json": "9a5806207dab3943b36b8bc04477ae088319a1d6",
+         "examples/requirements.json": "1505d0ca72fa04e02478dbb9b97f188e0386247e"},
+        [["-m", "formal_topology", "analyze", "examples/model.json", "--requirements", "examples/requirements.json", "--output", "{out}/bundle"],
+         ["-m", "formal_topology", "verify", "{out}/bundle"]]),
+}
+
+EXTERNAL_GATES = {
+    "crystal": ["measured single-crystal quality and spatial uniformity",
+                "independent characterization and repeatability", "substrate compatibility and generality"],
+    "protein": ["target-specific safety and scope review",
+                "independent purity, recovery and functional characterization",
+                "cross-feedstock reproducibility"],
+    "interfaces": ["measured interfacial performance and repeatability",
+                   "independent verification of transition-zone behavior"],
+}
+
+def blob_id(path):
+    data = path.read_bytes()
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+
+def git(root, *args):
+    return subprocess.check_output(["git", "-C", str(root), *args],
+                                   text=True, stderr=subprocess.STDOUT, timeout=30).strip()
+
+def inventory(root):
+    hashes = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("symlink in output: " + str(path))
+        if path.is_file() and path != root / "manifest.json":
+            hashes[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashes
+
+def verify(root):
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    if manifest != inventory(root):
+        raise ValueError("artifact manifest mismatch")
+    return True
+
+def execute(spec, checkout, envdir, out):
+    name, fixtures, steps = spec
+    root = checkout / name
+    row = {"repository": name, "status": "blocked", "steps": [], "scientific_status": "UNASSURED"}
+    try:
+        if not root.is_dir():
+            raise ValueError("checkout missing")
+        if git(root, "rev-parse", "--show-toplevel") != str(root.resolve()):
+            raise ValueError("not an independent checkout")
+        if git(root, "status", "--porcelain", "--untracked-files=all"):
+            raise ValueError("checkout has uncommitted or untracked changes")
+        row["commit"] = git(root, "rev-parse", "HEAD")
+        row["fixtures"] = {p: blob_id(root / p) for p in fixtures}
+        if row["fixtures"] != fixtures:
+            raise ValueError("reviewed fixture drift")
+        venv = envdir / name
+        python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if not python.is_file() or not (venv / "pyvenv.cfg").is_file():
+            raise ValueError("dedicated virtual environment missing")
+        env = dict(os.environ)
+        env.pop("PYTHONPATH", None)
+        env.pop("PYTHONHOME", None)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        for i, args in enumerate(steps):
+            command = [str(python), "-E", "-s"] + [a.replace("{out}", str(out)) for a in args]
+            log = out / ("step-%d.log" % i)
+            with log.open("wb") as stream:
+                result = subprocess.run(command, cwd=root, env=env, stdout=stream,
+                                        stderr=subprocess.STDOUT, timeout=300, check=False)
+            row["steps"].append({"args": args, "returncode": result.returncode, "log": log.name})
+            if result.returncode:
+                raise ValueError("upstream check returned nonzero; inspect log")
+        if git(root, "rev-parse", "HEAD") != row["commit"] or git(root, "status", "--porcelain", "--untracked-files=all"):
+            raise ValueError("checkout changed during execution")
+        row["status"] = "software_checks_passed"
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        row["reason"] = str(exc)
+    return row
+
+def run(checkouts, envs, output):
+    checkouts, envs, output = (Path(p).resolve() for p in (checkouts, envs, output))
+    if output.is_relative_to(checkouts) or output.is_relative_to(envs):
+        raise ValueError("output must be outside source and environment trees")
+    output.mkdir(parents=True, exist_ok=False)
+    rows = {}
+    for key, spec in SPECS.items():
+        target = output / key
+        target.mkdir()
+        rows[key] = execute(spec, checkouts, envs, target)
+    report = {
+        "schema_version": 1,
+        "basis": "synthetic examples only",
+        "scientific_status": "UNASSURED",
+        "authorization": "NONE",
+        "software_status": "passed" if all(r["status"] == "software_checks_passed" for r in rows.values()) else "blocked",
+        "components": rows,
+        "external_gates": {k: [{"requirement": x, "status": "not_evaluated"} for x in v]
+                           for k, v in EXTERNAL_GATES.items()},
+    }
+    (output / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (output / "manifest.json").write_text(json.dumps(inventory(output), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return report
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="mode", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--checkouts", required=True)
+    r.add_argument("--envs", required=True)
+    r.add_argument("--output", required=True)
+    v = sub.add_parser("verify")
+    v.add_argument("output")
+    args = p.parse_args()
+    try:
+        if args.mode == "verify":
+            verify(Path(args.output).resolve())
+            print("Byte manifest consistent; scientific status unchanged.")
+            return 0
+        report = run(args.checkouts, args.envs, args.output)
+        print(json.dumps(report, indent=2))
+        return 0 if report["software_status"] == "passed" else 1
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())
