@@ -108,3 +108,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Endpoint incidence fidelity
 
 [Phase XXII](docs/INCIDENCE_FIDELITY.md) adds Lean endpoint-derived incidence, parity-preserving pivot order, bidirectional cycle correspondence and concrete row-equality/covered-zero proofs in RC6. Numeric endpoint binding is checked; typed graph extraction and serialization remain outside the formal refinement boundary.
+
+## Formal connectivity certification
+
+[Phase XXIII](docs/CONNECTIVITY_CERTIFICATION.md) adds explicit root-path and edge-label agreement witnesses, exact reachability partition theorems and distinct-label counts for the fixed synthetic projections in RC7. General H0 homology identification and verified typed graph extraction remain open.
