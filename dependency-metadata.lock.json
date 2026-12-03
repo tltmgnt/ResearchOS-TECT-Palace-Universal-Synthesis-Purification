@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "scope": "Pinned declared package metadata only; not resolved or installed dependency lock",
+  "repositories": {
+    "ResearchOS-TECT-Atomic-Precision-Synthesis-and-Heterogeneous-Integration": {
+      "commit": "bc55fba6147ebcd2b59aa4094b55ea4846f34cc3",
+      "pyproject_blob": "ccbdadb46306401138cd7c923268f76f866c66c2"
+    },
+    "ResearchOS-AI-Assisted-Biological-Research-Verification-Reproducibility-infrastructure": {
+      "commit": "edb7c16abda3479e4a78bead77a752208060dcf5",
+      "pyproject_blob": "d62e57714885759b501e970faf53d0c5cae15f0b"
+    },
+    "-Topology-in-Physics-and-Materials-Science": {
+      "commit": "58b23ddca8508edbe12a1d25d38f251fc0824a64",
+      "pyproject_blob": "b7d2d9a308b75571df918500be6a19e18d54d809"
+    },
+    "-Topology-for-Molecular-Structures-and-Chemistry": {
+      "commit": "c68f140add8a1aa6bb7f8926912ac3ab587d9053",
+      "pyproject_blob": "b1760eed74802b1287607ed92c3a8f49427a3853"
+    },
+    "TruthAI-Uncertainty-and-Calibration": {
+      "commit": "1ba1e9f6837a0afb37177a36e2f75d0ab1edeb14",
+      "pyproject_blob": "0d99f778f9d2b34ba5ee2ba4bfda59689674dc1b"
+    },
+    "TruthAI-Human-Review": {
+      "commit": "d2734f64b2951590c32b89186a4e4196e1b3d0fb",
+      "pyproject_blob": "2cc1168d63fb3a786540c29f4b6a1842ed247665"
+    },
+    "ManufacturingOS": {
+      "commit": "19b8017b3fff4cb47c6300ca14cd43c94672960f",
+      "pyproject_blob": "1ca62a3752d08f03514aa2027383f6bfc72f5fcf"
+    },
+    "-Topology-for-Computation-and-Formal-Verification": {
+      "commit": "08c26b903b81c57a518dd4e02ee988236e9c6b6c",
+      "pyproject_blob": "c97912a504cf8e51912381b104284755ed4c2f74"
+    }
+  }
+}
