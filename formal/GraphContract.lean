@@ -93,10 +93,9 @@ theorem scheduleZero {E : Type u} (row : E → List E → Prop)
     rw [hp] at hx
     have he : x e = false := eqOfXorZero (x e) false hx
     intro f hf
-    cases List.mem_cons.mp hf with
-    | inl same =>
-      exact (congrArg x same).trans he
-    | inr mem => exact ih f mem
+    cases hf with
+    | head => exact he
+    | tail _ mem => exact ih f mem
 
 theorem forestZeroFromSchedule {E : Type u} {C : Type v}
     (cycle : (E → Bool) → Prop) (chord : C → E)
