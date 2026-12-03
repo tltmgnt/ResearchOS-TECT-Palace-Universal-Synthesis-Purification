@@ -464,6 +464,51 @@ theorem wordParityInvariant {edges : List (Nat × Nat)} (weight : Nat → Bool)
   | @move a b xs mem =>
     exact congrArg (fun t => Bool.xor t (parity weight xs)) (compatible a b mem)
 
+-- Explicit finite Boolean matrices, with dimensions supplied by the
+-- certificate contract. Out-of-range entries are zero.
+def bitAt : Nat → List Bool → Bool
+  | _, [] => false
+  | 0, a :: _ => a
+  | k+1, _ :: rest => bitAt k rest
+
+def dot : List Bool → List Bool → Bool
+  | a :: as, b :: bs => Bool.xor (a && b) (dot as bs)
+  | _, _ => false
+
+def matrixProduct (width : Nat) (a b : List (List Bool)) : List (List Bool) :=
+  a.map (fun row => (List.range width).map
+    (fun j => dot row (b.map (fun colRow => bitAt j colRow))))
+
+def identityMatrix (n : Nat) : List (List Bool) :=
+  (List.range n).map (fun i => (List.range n).map (fun j => i == j))
+
+def boundaryMatrix (vertices : List Nat) (edges : List (Nat × Nat)) : List (List Bool) :=
+  vertices.map (fun v => edges.map (fun e => (v == e.1) || (v == e.2)))
+
+-- The abstract split-factorization argument is conditional on map-level
+-- identities. The concrete matrix checks below are separate evidence.
+theorem splitFactorImage {X R Y : Type}
+    (a : X → Y) (b : R → Y) (c : X → R) (s : R → X)
+    (factor : ∀ x, a x = b (c x))
+    (section : ∀ r, c (s r) = r) (y : Y) :
+    (∃ x, a x = y) ↔ (∃ r, b r = y) := by
+  constructor
+  · intro h
+    obtain ⟨x, hx⟩ := h
+    exact ⟨c x, (factor x).symm.trans hx⟩
+  · intro h
+    obtain ⟨r, hr⟩ := h
+    refine ⟨s r, ?_⟩
+    calc
+      a (s r) = b (c (s r)) := factor (s r)
+      _ = b r := congrArg b (section r)
+      _ = y := hr
+
+theorem splitFactorCoordinates {R Y : Type}
+    (b : R → Y) (l : Y → R) (leftInverse : ∀ r, l (b r) = r)
+    (r t : R) (h : b r = b t) : r = t :=
+  (leftInverse r).symm.trans ((congrArg l h).trans (leftInverse t))
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -495,3 +540,6 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.wordToRoots
 #print axioms Palace.GraphContract.h0WordIdentification
 #print axioms Palace.GraphContract.wordParityInvariant
+
+#print axioms Palace.GraphContract.splitFactorImage
+#print axioms Palace.GraphContract.splitFactorCoordinates
