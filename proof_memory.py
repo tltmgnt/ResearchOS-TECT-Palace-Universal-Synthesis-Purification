@@ -94,9 +94,15 @@ def load(db,rid):
                    "memory artifact mismatch")
     return desc,files
 
-def admit(db,snapshots,checkout,lean=None):
+def build(snapshots,checkout,lean=None):
     files=bridge.build(snapshots,checkout,lean)
     files["obligations.json"]=palace.encode(obligations(files))
+    # Preserve the bridge manifest; add a separate enclosing inventory.
+    files["memory-manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
+    return files
+
+def admit(db,snapshots,checkout,lean=None):
+    files=build(snapshots,checkout,lean)
     desc=descriptor(snapshots,files,lean)
     rid=identity(desc)
     with db:
@@ -121,8 +127,7 @@ def replay(db,rid,snapshots,checkout,lean=None):
         old,stored=load(db,rid)
         palace.require(old["subject"]==subject(snapshots) and old["mode"]==("kernel" if lean else "preflight"),
                        "subject or replay mode mismatch")
-        fresh=bridge.build(snapshots,checkout,lean)
-        fresh["obligations.json"]=palace.encode(obligations(fresh))
+        fresh=build(snapshots,checkout,lean)
         palace.require(descriptor(snapshots,fresh,lean)==old and stored==fresh,"fresh replay differs")
     return fresh
 
