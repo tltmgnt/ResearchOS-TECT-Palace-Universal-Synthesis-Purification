@@ -10,15 +10,17 @@ import tempfile
 
 import evidence_topology as topology
 import governed_gap_planning as advisory
+import graph_witnesses as witnesses
+import formal_graph
 import palace
 import proof_memory as memory
 import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.1"
+VERSION = "0.2.0-rc.5"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
-       "memory.sqlite","advisory","release.json","release-manifest.json"}
+       "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
 def exact_files(root, expected):
     root=Path(root)
@@ -39,7 +41,7 @@ def check_inventory(root, expected_digest=None):
     palace.require({p.name for p in root.iterdir()}==TOP,"unexpected unified release entries")
     return observed
 
-def summary(base_report, topology_report, upstream, obligations, plans, rid):
+def summary(base_report, topology_report, upstream, obligations, plans, rid, witness_report, formal_report):
     palace.require(upstream["kernel_checked"] is True
                    and upstream["formal_theorem_count"]==6,"expected six scoped theorem checks")
     palace.require(all(p["release_disposition"]=="HOLD" and p["execution_authorized"] is False
@@ -55,6 +57,9 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid):
             "release_disposition":"HOLD",
             "components":{"base_release":"replayed","typed_evidence_graph":"replayed",
                           "historical_graph":"replayed","remetheon_preflight":"replayed",
+                          "full_projected_graph_witnesses":"software_checked",
+                          "full_projection_cycle_formulas":"kernel_replayed",
+                          "fixed_projection_elimination_schedules":"kernel_replayed",
                           "scoped_kernel_memory":"fresh_kernel_replay_matched",
                           "software_advisory":"replayed",
                           "upstream_federation":"not_executed_in_this_rehearsal"},
@@ -63,6 +68,15 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid):
             "benchmark_metrics":base_report["benchmark_metrics"],
             "evidence_projection":{k:topology_report["evidence_projection"][k] for k in
                                    ("vertices","undirected_edges","beta0","beta1")},
+            "formal_graph":{"theorem_names":formal_report["theorem_names"],
+                            "source_sha256":formal_report["source_sha256"],
+                            "cases":formal_report["cases"],
+                            "general_graph_theorem_unconditional":False,
+                            "forest_zero_derived_from_elimination_schedule":formal_report["forest_zero_derived_from_elimination_schedule"],
+                            "fixed_projection_schedule_instances_kernel_checked":formal_report["fixed_projection_schedule_instances_kernel_checked"],
+                            "all_spanning_forests_admit_schedule_formally_proved":False,
+                            "h0_kernel_certified":False},
+            "graph_witness_metrics":{k:v["metrics"] for k,v in witness_report["cases"].items()},
             "kernel":{"theorem_count":upstream["formal_theorem_count"],
                       "theorem_names":sorted(upstream["transitive_axioms"]),
                       "lean_version":upstream["lean_version"],
@@ -86,6 +100,8 @@ def check_components(root, core, remetheon, toporepair, lean):
         base.compare_tree(demo,fixed)
     snapshots=topology.bundle_snapshots(demo)
     topology.verify(snapshots,root/"topology")
+    witness_report=witnesses.verify(snapshots,root/"graph-witnesses")
+    formal_report=formal_graph.verify(snapshots,lean,root/"formal-graph")
     history=topology.history_snapshots(root/"base"/"workbench.sqlite",base.RECORD)
     topology.verify(history,root/"history-topology")
     bridge.verify(snapshots,remetheon,root/"preflight")
@@ -109,7 +125,7 @@ def check_components(root, core, remetheon, toporepair, lean):
         plans[name]=palace.decode(palace.read(root/"advisory"/name/"plan.json"))
     return summary(base_report,palace.decode(palace.read(root/"topology"/"report.json")),
                    palace.decode(files["upstream-report.json"]),
-                   palace.decode(files["obligations.json"]),plans,rid)
+                   palace.decode(files["obligations.json"]),plans,rid,witness_report,formal_report)
 
 def run(root,core,remetheon,toporepair,lean):
     palace.require(bool(lean),"actual Lean required for unified mathematical rehearsal")
@@ -118,6 +134,8 @@ def run(root,core,remetheon,toporepair,lean):
     base.run(root/"base",core)
     snapshots=topology.bundle_snapshots(root/"base"/"demo")
     palace.write_bundle(topology.build(snapshots),root/"topology")
+    palace.write_bundle(witnesses.build(snapshots),root/"graph-witnesses")
+    palace.write_bundle(formal_graph.build(snapshots,lean),root/"formal-graph")
     history=topology.history_snapshots(root/"base"/"workbench.sqlite",base.RECORD)
     palace.write_bundle(topology.build(history),root/"history-topology")
     palace.write_bundle(bridge.build(snapshots,remetheon),root/"preflight")

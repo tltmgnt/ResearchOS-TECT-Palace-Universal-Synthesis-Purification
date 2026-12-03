@@ -54,6 +54,8 @@ jobs:
         run: |
           RID=$(python -m proof_memory --db runs/kernel-memory.sqlite admit --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN")
           python -m proof_memory --db runs/kernel-memory.sqlite replay "$RID" --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN" --output runs/kernel-memory
+      - name: Actual full-projection cycle formula and abstract contract checks
+        run: python -m unittest discover -s tests -p test_formal_graph.py -v
       - name: Unified mathematical release rehearsal and fresh verification
         run: |
           python -m mathematical_release run --core .canonical-core --remetheon .remetheon-core --toporepair .toporepair-core --lean "$PALACE_LEAN" --output runs/math-release

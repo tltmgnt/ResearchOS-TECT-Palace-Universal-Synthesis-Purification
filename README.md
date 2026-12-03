@@ -88,3 +88,19 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Unified mathematical assurance release
 
 [Phase XVII](docs/MATHEMATICAL_RELEASE.md) adds a consolidated synthetic release rehearsal (0.2.0-rc.1 candidate label) requiring fresh scoped Lean kernel replay, graph and history replay, mathematical memory and all four software advisory plans. Upstream federation remains a separate CI workflow; release disposition HOLD and scientific status UNASSURED.
+
+## Complete projected graph witnesses
+
+[Phase XVIII](docs/GRAPH_WITNESSES.md) adds spanning-forest and fundamental-cycle witnesses for complete synthetic graph projections, an exhaustive five-vertex developer test oracle and integration into mathematical release rehearsal 0.2.0-rc.2. These Python checks are distinct from bounded Lean certificates; independent evaluation remains outstanding.
+
+## Formal graph contracts
+
+[Phase XIX](docs/FORMAL_GRAPH_CONTRACTS.md) adds conditional cycle-reconstruction algebra and actual Lean replay of complete fixed synthetic one-cycle projection formulas to RC3. General graph formal refinement, independent evaluation and scientific validation remain outstanding.
+
+## Forest elimination contract
+
+[Phase XX](docs/FOREST_ELIMINATION.md) derives the forest-zero property from a finite elimination schedule, zero chord seeds, valid parity equations and coverage, and composes it with cycle reconstruction in RC4. The unconditional spanning-forest theorem and formal refinement of the Python graph implementation remain open.
+
+## Concrete schedule refinement
+
+[Phase XXI](docs/SCHEDULE_REFINEMENT.md) emits explicit Lean incidence-row membership, elimination steps and edge coverage witnesses for the fixed synthetic projections. RC5 retains schedule data and hashes and adds exhaustive small-graph software schedule evaluation. A general spanning-forest existence theorem and verified Python translation remain open.
