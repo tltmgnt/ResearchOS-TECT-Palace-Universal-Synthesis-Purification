@@ -1,0 +1,29 @@
+# ResearchOS / TECT Palace
+
+Independent research-assurance software for three research themes: Crystal Palace, Protein Palace, and dissimilar material interfaces. The goal is to unify evidence and reproducibility infrastructure, not the underlying physical mechanisms.
+
+This repository is an independent software prototype. It is not a DARPA performer, award, endorsed system, physical synthesis or purification platform, or source of laboratory procedures. All demonstration records are fictional.
+
+## Quick start
+
+Python 3.11+; no runtime dependencies, API keys, lab equipment, or external services.
+
+```sh
+python -m palace demo runs/demo
+python -m palace verify runs/demo
+python -m unittest discover -s tests -v
+```
+
+Open `runs/demo/report.html` in a browser. The report is static and offline. A separate optional federation runner uses documented synthetic upstream examples; see [integration guide](docs/INTEGRATION.md).
+
+The prototype records evidence bytes, declared provenance, claims and review blockers. A successful software replay does not constitute scientific validation, independent replication, or authorization. Every scientific claim remains UNASSURED.
+
+## Research themes
+
+| Theme | Evidence scope |
+| --- | --- |
+| Crystal Palace | Characterization, spatial uniformity, composition and reproducibility records |
+| Protein Palace | Declared purity, recovery and cross-feedstock evidence records |
+| Dissimilar interfaces | Characterization of transition zones and independent performance evidence |
+
+No live instrument control, target discovery, experiment optimization, growth recipes, purification protocols, or physical deployment is included.
