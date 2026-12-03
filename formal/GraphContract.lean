@@ -790,6 +790,112 @@ def cycleColumns (m : Nat) (cycles : List (List Nat)) : List (List Bool) :=
 def selectRows (m : Nat) (indices : List Nat) : List (List Bool) :=
   indices.map (basisVector m)
 
+-- A row-combination product uses the same zero-padding convention as dot.
+-- Unlike the column-indexed product, its action law needs no shape hypothesis.
+theorem dotComm (a b : List Bool) : dot a b = dot b a := by
+  induction a generalizing b with
+  | nil => cases b <;> rfl
+  | cons x xs ih =>
+    cases b with
+    | nil => rfl
+    | cons y ys =>
+      have h : (x && y) = (y && x) := by cases x <;> cases y <;> rfl
+      change Bool.xor (x && y) (dot xs ys) = Bool.xor (y && x) (dot ys xs)
+      rw [h, ih ys]
+
+theorem dotAddLeft (a b x : List Bool) :
+    dot (xorVector a b) x = Bool.xor (dot a x) (dot b x) := by
+  calc
+    _ = dot x (xorVector a b) := dotComm _ _
+    _ = Bool.xor (dot x a) (dot x b) := dotAdd _ _ _
+    _ = _ := (congrArg (fun t => Bool.xor t (dot x b)) (dotComm x a)).trans
+      (congrArg (Bool.xor (dot a x)) (dotComm x b))
+
+theorem dotZeroLeft (n : Nat) (x : List Bool) :
+    dot (List.replicate n false) x = false := by
+  induction n generalizing x with
+  | zero => rfl
+  | succ n ih =>
+    cases x with
+    | nil => rfl
+    | cons b bs =>
+      change Bool.xor false (dot (List.replicate n false) bs) = false
+      rw [ih bs]
+      rfl
+
+def combineRows (width : Nat) : List Bool → List (List Bool) → List Bool
+  | c :: cs, row :: rows =>
+    if c then xorVector row (combineRows width cs rows) else combineRows width cs rows
+  | _, _ => List.replicate width false
+
+theorem combineRowsAction (width : Nat) (coeff : List Bool)
+    (rows : List (List Bool)) (x : List Bool) :
+    dot (combineRows width coeff rows) x = dot coeff (matrixApply rows x) := by
+  induction coeff generalizing rows with
+  | nil =>
+    cases rows <;> exact dotZeroLeft width x
+  | cons c cs ih =>
+    cases rows with
+    | nil => exact dotZeroLeft width x
+    | cons row rest =>
+      cases c
+      · change dot (combineRows width cs rest) x =
+          Bool.xor false (dot cs (matrixApply rest x))
+        exact (ih rest).trans (xorLeftZero _).symm
+      · change dot (xorVector row (combineRows width cs rest)) x =
+          Bool.xor (dot row x) (dot cs (matrixApply rest x))
+        rw [dotAddLeft, ih rest]
+
+def composeRows (width : Nat) (a b : List (List Bool)) : List (List Bool) :=
+  a.map (fun row => combineRows width row b)
+
+theorem composeRowsAction (width : Nat) (a b : List (List Bool)) (x : List Bool) :
+    matrixApply (composeRows width a b) x = matrixApply a (matrixApply b x) := by
+  induction a with
+  | nil => rfl
+  | cons row rest ih =>
+    change dot (combineRows width row b) x :: matrixApply (composeRows width rest b) x =
+      dot row (matrixApply b x) :: matrixApply rest (matrixApply b x)
+    rw [combineRowsAction, ih]
+
+def recursiveIdentity : Nat → List (List Bool)
+  | 0 => []
+  | n+1 => (true :: List.replicate n false) :: (recursiveIdentity n).map (List.cons false)
+
+theorem paddedRowsAction (a : List (List Bool)) (b : Bool) (xs : List Bool) :
+    matrixApply (a.map (List.cons false)) (b :: xs) = matrixApply a xs := by
+  induction a with
+  | nil => rfl
+  | cons row rest ih =>
+    change Bool.xor false (dot row xs) ::
+        matrixApply (rest.map (List.cons false)) (b :: xs) =
+      dot row xs :: matrixApply rest xs
+    rw [xorLeftZero, ih]
+
+theorem recursiveIdentityAction (xs : List Bool) :
+    matrixApply (recursiveIdentity xs.length) xs = xs := by
+  induction xs with
+  | nil => rfl
+  | cons b rest ih =>
+    change Bool.xor b (dot (List.replicate rest.length false) rest) ::
+        matrixApply ((recursiveIdentity rest.length).map (List.cons false)) (b :: rest) =
+      b :: rest
+    rw [dotZeroLeft, xorRightZero, paddedRowsAction, ih]
+
+theorem matrixApplyLength (a : List (List Bool)) (x : List Bool) :
+    (matrixApply a x).length = a.length := by
+  induction a with
+  | nil => rfl
+  | cons row rest ih =>
+    change (matrixApply rest x).length + 1 = rest.length + 1
+    exact congrArg (fun k => k+1) ih
+
+theorem inverseOnLengthInjective (n : Nat) (f g : List Bool → List Bool)
+    (inverse : ∀ x, x.length = n → g (f x) = x)
+    (x y : List Bool) (hx : x.length = n) (hy : y.length = n)
+    (h : f x = f y) : x = y :=
+  (inverse x hx).symm.trans ((congrArg g h).trans (inverse y hy))
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -844,3 +950,13 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.splitPairUnique
 #print axioms Palace.GraphContract.splitPairExistsUnique
 #print axioms Palace.GraphContract.splitPairKernel
+
+#print axioms Palace.GraphContract.dotComm
+#print axioms Palace.GraphContract.dotAddLeft
+#print axioms Palace.GraphContract.dotZeroLeft
+#print axioms Palace.GraphContract.combineRowsAction
+#print axioms Palace.GraphContract.composeRowsAction
+#print axioms Palace.GraphContract.paddedRowsAction
+#print axioms Palace.GraphContract.recursiveIdentityAction
+#print axioms Palace.GraphContract.matrixApplyLength
+#print axioms Palace.GraphContract.inverseOnLengthInjective
