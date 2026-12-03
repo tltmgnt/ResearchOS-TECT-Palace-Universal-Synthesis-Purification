@@ -820,8 +820,7 @@ theorem dotZeroLeft (n : Nat) (x : List Bool) :
     | nil => rfl
     | cons b bs =>
       change Bool.xor false (dot (List.replicate n false) bs) = false
-      rw [ih bs]
-      rfl
+      exact congrArg (Bool.xor false) (ih bs)
 
 def combineRows (width : Nat) : List Bool → List (List Bool) → List Bool
   | c :: cs, row :: rows =>
