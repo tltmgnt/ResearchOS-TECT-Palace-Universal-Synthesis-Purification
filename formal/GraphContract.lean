@@ -538,7 +538,9 @@ theorem dotAdd (row xs ys : List Bool) :
   | cons a rest ih =>
     cases xs with
     | nil =>
-      exact (xorLeftZero (dot (a :: rest) ys)).symm
+      cases ys with
+      | nil => rfl
+      | cons c cs => exact (xorLeftZero (dot (a :: rest) (c :: cs))).symm
     | cons b bs =>
       cases ys with
       | nil => exact (xorRightZero (dot (a :: rest) (b :: bs))).symm
