@@ -134,6 +134,51 @@ theorem reconstructFromSchedule {E : Type u} {C : Type v}
     (forestZeroFromSchedule cycle chord row seeds done schedule seedChords covers equations)
     x hx e
 
+-- Explicit list inclusion witness, with no imported equivalence lemmas.
+inductive KnownList {E : Type u} (known : List E) : List E → Prop where
+  | nil : KnownList known []
+  | cons {e : E} {es : List E} :
+      e ∈ known → KnownList known es → KnownList known (e :: es)
+
+theorem knownListMember {E : Type u} {known xs : List E}
+    (h : KnownList known xs) : ∀ e, e ∈ xs → e ∈ known := by
+  induction h with
+  | nil =>
+    intro e hm
+    cases hm
+  | @cons e es he _rest ih =>
+    intro f hm
+    cases hm with
+    | head => exact he
+    | tail _ mem => exact ih f mem
+
+theorem scheduleStepFromList {E : Type u} {row : E → List E → Prop}
+    {seeds known : List E} {e : E} {others : List E}
+    (prior : Schedule row seeds known)
+    (inputs : KnownList known others) (valid : row e others) :
+    Schedule row seeds (e :: known) :=
+  Schedule.step prior (knownListMember inputs) valid
+
+def incidenceRow {E : Type u} (rows : List (List E)) (e : E)
+    (others : List E) : Prop := (e :: others) ∈ rows
+
+def cycleOnRows {E : Type u} (rows : List (List E)) (x : E → Bool) : Prop :=
+  ∀ r, r ∈ rows → parity x r = false
+
+theorem coveredZeroOnRows {E : Type u} (rows : List (List E))
+    (seeds done all : List E) (schedule : Schedule (incidenceRow rows) seeds done)
+    (coverage : KnownList done all) (x : E → Bool)
+    (seedZero : ∀ e, e ∈ seeds → x e = false)
+    (cycle : cycleOnRows rows x) :
+    ∀ e, e ∈ all → x e = false := by
+  have equations : ∀ e others, incidenceRow rows e others →
+      Bool.xor (x e) (parity x others) = false := by
+    intro e others h
+    exact cycle (e :: others) h
+  intro e he
+  exact scheduleZero (incidenceRow rows) seeds done schedule x seedZero equations
+    e (knownListMember coverage e he)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -143,3 +188,7 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.scheduleZero
 #print axioms Palace.GraphContract.forestZeroFromSchedule
 #print axioms Palace.GraphContract.reconstructFromSchedule
+
+#print axioms Palace.GraphContract.knownListMember
+#print axioms Palace.GraphContract.scheduleStepFromList
+#print axioms Palace.GraphContract.coveredZeroOnRows
