@@ -8,3 +8,5 @@ runs/
 *.db
 *.db-*
 .upstreams/
+.upstream-envs/
+.wheelhouse/
