@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "scope": "synthetic software examples only; fixture blobs checked at listed commits",
+  "repositories": {
+    "ResearchOS-TECT-Atomic-Precision-Synthesis-and-Heterogeneous-Integration": "bc55fba6147ebcd2b59aa4094b55ea4846f34cc3",
+    "ResearchOS-AI-Assisted-Biological-Research-Verification-Reproducibility-infrastructure": "edb7c16abda3479e4a78bead77a752208060dcf5",
+    "-Topology-in-Physics-and-Materials-Science": "58b23ddca8508edbe12a1d25d38f251fc0824a64",
+    "-Topology-for-Molecular-Structures-and-Chemistry": "c68f140add8a1aa6bb7f8926912ac3ab587d9053",
+    "TruthAI-Uncertainty-and-Calibration": "1ba1e9f6837a0afb37177a36e2f75d0ab1edeb14",
+    "TruthAI-Human-Review": "d2734f64b2951590c32b89186a4e4196e1b3d0fb",
+    "ManufacturingOS": "19b8017b3fff4cb47c6300ca14cd43c94672960f",
+    "-Topology-for-Computation-and-Formal-Verification": "08c26b903b81c57a518dd4e02ee988236e9c6b6c"
+  }
+}
