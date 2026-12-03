@@ -714,8 +714,7 @@ def emit_cardinality(name,case,rank):
         body+=limits+["theorem "+p+"_"+key+"_count : "+listing+".length = 2^"+str(width)+" :=",
             "  ("+ns+"listMapLength "+fn+" ("+domain+str(width)+")).trans ("+ns+"bitVectorsCount "+str(width)+")"]
     body+=limits+["theorem "+p+"_product : ("+domain+str(m)+").length = "+image+".length * "+kernel+".length := by",
-        "  rw ["+ns+"bitVectorsCount, "+p+"_image_count, "+p+"_kernel_count]",
-        "  rfl"]
+        "  rw ["+ns+"bitVectorsCount, "+p+"_image_count, "+p+"_kernel_count] <;> rfl"]
     return "\n".join(body),{"domain_dimension":m,"image_dimension":r,"kernel_dimension":k,
                             "domain_count":2**m,"image_count":2**r,"kernel_count":2**k}
 
