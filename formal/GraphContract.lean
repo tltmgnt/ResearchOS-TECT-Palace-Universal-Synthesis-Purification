@@ -179,6 +179,116 @@ theorem coveredZeroOnRows {E : Type u} (rows : List (List E))
   exact scheduleZero (incidenceRow rows) seeds done schedule x seedZero equations
     e (knownListMember coverage e he)
 
+-- Endpoint-derived incidence, independent of the Python row builder.
+def incidenceAt (v : Nat) : Nat → List (Nat × Nat) → List Nat
+  | _, [] => []
+  | i, e :: es =>
+    match (v == e.1) || (v == e.2) with
+    | true => i :: incidenceAt v (i+1) es
+    | false => incidenceAt v (i+1) es
+
+def endpointBoundary (v : Nat) (x : Nat → Bool) :
+    Nat → List (Nat × Nat) → Bool
+  | _, [] => false
+  | i, e :: es =>
+    match (v == e.1) || (v == e.2) with
+    | true => Bool.xor (x i) (endpointBoundary v x (i+1) es)
+    | false => endpointBoundary v x (i+1) es
+
+theorem incidenceParity (v : Nat) (x : Nat → Bool)
+    (i : Nat) (edges : List (Nat × Nat)) :
+    parity x (incidenceAt v i edges) = endpointBoundary v x i edges := by
+  induction edges generalizing i with
+  | nil => rfl
+  | cons e es ih =>
+    cases h : (v == e.1) || (v == e.2) <;>
+      simp only [incidenceAt, endpointBoundary, h, parity, ih]
+
+theorem xorSwap (a b c : Bool) :
+    Bool.xor b (Bool.xor a c) = Bool.xor a (Bool.xor b c) := by
+  cases a <;> cases b <;> cases c <;> rfl
+
+def swapHead {E : Type u} : List E → List E
+  | a :: b :: rest => b :: a :: rest
+  | xs => xs
+
+theorem paritySwapHead {E : Type u} (x : E → Bool) (xs : List E) :
+    parity x (swapHead xs) = parity x xs := by
+  cases xs with
+  | nil => rfl
+  | cons a rest =>
+    cases rest with
+    | nil => rfl
+    | cons b tail =>
+      exact xorSwap (x a) (x b) (parity x tail)
+
+def promoteAt {E : Type u} : Nat → List E → List E
+  | 0, xs => xs
+  | _+1, [] => []
+  | k+1, e :: es => swapHead (e :: promoteAt k es)
+
+theorem parityPromoteAt {E : Type u} (x : E → Bool) (k : Nat) (xs : List E) :
+    parity x (promoteAt k xs) = parity x xs := by
+  induction k generalizing xs with
+  | zero => rfl
+  | succ k ih =>
+    cases xs with
+    | nil => rfl
+    | cons e es =>
+      calc
+        parity x (promoteAt (k+1) (e :: es)) =
+            parity x (e :: promoteAt k es) := paritySwapHead x _
+        _ = Bool.xor (x e) (parity x (promoteAt k es)) := rfl
+        _ = Bool.xor (x e) (parity x es) := by rw [ih es]
+        _ = parity x (e :: es) := rfl
+
+-- Each pair is (vertex index, position of pivot in canonical incidence row).
+def rowsFor (edges : List (Nat × Nat)) : List (Nat × Nat) → List (List Nat)
+  | [] => []
+  | p :: ps => promoteAt p.2 (incidenceAt p.1 0 edges) :: rowsFor edges ps
+
+def endpointCycle (edges order : List (Nat × Nat)) (x : Nat → Bool) : Prop :=
+  ∀ p, p ∈ order → endpointBoundary p.1 x 0 edges = false
+
+theorem cycleFromEndpoints (edges order : List (Nat × Nat)) (x : Nat → Bool)
+    (h : endpointCycle edges order x) : cycleOnRows (rowsFor edges order) x := by
+  induction order with
+  | nil =>
+    intro r hr
+    cases hr
+  | cons p ps ih =>
+    have ht : endpointCycle edges ps x :=
+      fun q hq => h q (List.Mem.tail p hq)
+    intro r hr
+    change r ∈ (promoteAt p.2 (incidenceAt p.1 0 edges) :: rowsFor edges ps) at hr
+    cases hr with
+    | head =>
+      calc
+        parity x (promoteAt p.2 (incidenceAt p.1 0 edges)) =
+            parity x (incidenceAt p.1 0 edges) := parityPromoteAt x p.2 _
+        _ = endpointBoundary p.1 x 0 edges := incidenceParity p.1 x 0 edges
+        _ = false := h p (List.Mem.head ps)
+    | tail _ hm => exact ih ht r hm
+
+theorem endpointsFromCycle (edges order : List (Nat × Nat)) (x : Nat → Bool)
+    (h : cycleOnRows (rowsFor edges order) x) : endpointCycle edges order x := by
+  induction order with
+  | nil =>
+    intro p hp
+    cases hp
+  | cons p ps ih =>
+    intro q hq
+    cases hq with
+    | head =>
+      calc
+        endpointBoundary p.1 x 0 edges =
+            parity x (incidenceAt p.1 0 edges) := (incidenceParity p.1 x 0 edges).symm
+        _ = parity x (promoteAt p.2 (incidenceAt p.1 0 edges)) :=
+            (parityPromoteAt x p.2 _).symm
+        _ = false := h _ (List.Mem.head (rowsFor edges ps))
+    | tail _ hm =>
+      exact ih (fun r hr => h r (List.Mem.tail (promoteAt p.2 (incidenceAt p.1 0 edges)) hr)) q hm
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -192,3 +302,9 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.knownListMember
 #print axioms Palace.GraphContract.scheduleStepFromList
 #print axioms Palace.GraphContract.coveredZeroOnRows
+
+#print axioms Palace.GraphContract.incidenceParity
+#print axioms Palace.GraphContract.paritySwapHead
+#print axioms Palace.GraphContract.parityPromoteAt
+#print axioms Palace.GraphContract.cycleFromEndpoints
+#print axioms Palace.GraphContract.endpointsFromCycle
