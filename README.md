@@ -84,3 +84,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Governed software gap planning
 
 [Phase XVI](docs/GOVERNED_GAP_PLANNING.md) invokes the pinned TopoRepair advisory planner for four fixed software verification scenarios, checks reachability and ordering independently, and generates replayable manual-review checklists. No repair execution or scientific acceptance is provided.
+
+## Unified mathematical assurance release
+
+[Phase XVII](docs/MATHEMATICAL_RELEASE.md) adds a consolidated synthetic release rehearsal (0.2.0-rc.1 candidate label) requiring fresh scoped Lean kernel replay, graph and history replay, mathematical memory and all four software advisory plans. Upstream federation remains a separate CI workflow; release disposition HOLD and scientific status UNASSURED.
