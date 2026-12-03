@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.4"
+VERSION = "0.2.0-rc.5"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -59,6 +59,7 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                           "historical_graph":"replayed","remetheon_preflight":"replayed",
                           "full_projected_graph_witnesses":"software_checked",
                           "full_projection_cycle_formulas":"kernel_replayed",
+                          "fixed_projection_elimination_schedules":"kernel_replayed",
                           "scoped_kernel_memory":"fresh_kernel_replay_matched",
                           "software_advisory":"replayed",
                           "upstream_federation":"not_executed_in_this_rehearsal"},
@@ -72,6 +73,7 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "cases":formal_report["cases"],
                             "general_graph_theorem_unconditional":False,
                             "forest_zero_derived_from_elimination_schedule":formal_report["forest_zero_derived_from_elimination_schedule"],
+                            "fixed_projection_schedule_instances_kernel_checked":formal_report["fixed_projection_schedule_instances_kernel_checked"],
                             "all_spanning_forests_admit_schedule_formally_proved":False,
                             "h0_kernel_certified":False},
             "graph_witness_metrics":{k:v["metrics"] for k,v in witness_report["cases"].items()},
