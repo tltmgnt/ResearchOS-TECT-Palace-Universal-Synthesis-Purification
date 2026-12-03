@@ -136,10 +136,59 @@ def inventory(root):
     return hashes
 
 def verify(root):
+    root = Path(root)
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError("invalid federation directory")
+    if (root / "manifest.json").is_symlink():
+        raise ValueError("symlinked manifest")
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     if manifest != inventory(root):
         raise ValueError("artifact manifest mismatch")
     return True
+
+def verify_completed(root):
+    """Verify retained successful software-run metadata, not execution authenticity."""
+    import palace
+    root = Path(root)
+    verify(root)
+    report = palace.decode(palace.read(root / "report.json"))
+    palace.fields(report, "schema_version basis scientific_status authorization software_status components external_gates")
+    palace.require(type(report["schema_version"]) is int and report["schema_version"] == 1
+                   and report["basis"] == "synthetic examples only"
+                   and report["scientific_status"] == "UNASSURED"
+                   and report["authorization"] == "NONE"
+                   and report["software_status"] == "passed", "not a completed synthetic software run")
+    palace.require(report["external_gates"] == {
+        k: [{"requirement": x, "status": "not_evaluated"} for x in v]
+        for k, v in EXTERNAL_GATES.items()}, "external gate mismatch")
+    rows = report["components"]
+    palace.require(isinstance(rows, dict) and set(rows) == set(SPECS), "component coverage mismatch")
+    pins = load_pins()
+    for key, (name, fixtures, steps) in SPECS.items():
+        row = rows[key]
+        palace.fields(row, "repository status steps scientific_status expected_commit commit fixtures")
+        palace.require(row["repository"] == name and row["status"] == "software_checks_passed"
+                       and row["scientific_status"] == "UNASSURED"
+                       and row["expected_commit"] == pins[name] and row["commit"] == pins[name]
+                       and row["fixtures"] == fixtures, "component metadata mismatch: " + key)
+        observed = row["steps"]
+        palace.require(isinstance(observed, list) and len(observed) == len(steps),
+                       "step coverage mismatch: " + key)
+        for i, step in enumerate(observed):
+            palace.fields(step, "args returncode log")
+            log = "step-%d.log" % i
+            palace.require(step["args"] == steps[i] and type(step["returncode"]) is int
+                           and step["returncode"] == 0 and step["log"] == log,
+                           "step metadata mismatch: " + key)
+            palace.require((root / key / log).is_file(), "missing step log: " + key)
+        artifacts = root / key / ("report.json" if key == "biology_records" else "bundle")
+        palace.require(artifacts.is_file() if key == "biology_records" else
+                       artifacts.is_dir() and any(p.is_file() for p in artifacts.rglob("*")),
+                       "missing upstream artifacts: " + key)
+    return {"components_checked": len(rows), "steps_checked": sum(len(s[2]) for s in SPECS.values()),
+            "software_status": "retained_completion_metadata_matches",
+            "scientific_status": "UNASSURED", "authorization": "NONE",
+            "execution_authenticity": "not_established"}
 
 def execute(spec, checkout, envdir, out):
     name, fixtures, steps = spec
@@ -158,7 +207,7 @@ def execute(spec, checkout, envdir, out):
         env.pop("PYTHONHOME", None)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         for i, args in enumerate(steps):
-            command = [str(python), "-E", "-s"] + [a.replace("{out}", str(out)) for a in args]
+            command = [str(python), "-E", "-s", "-B"] + [a.replace("{out}", str(out)) for a in args]
             log = out / ("step-%d.log" % i)
             with log.open("wb") as stream:
                 result = subprocess.run(command, cwd=root, env=env, stdout=stream,
@@ -208,6 +257,7 @@ def main():
     pre.add_argument("--checkouts", required=True)
     v = sub.add_parser("verify")
     v.add_argument("output")
+    v.add_argument("--require-completed", action="store_true")
     args = p.parse_args()
     try:
         if args.mode == "preflight":
@@ -215,13 +265,17 @@ def main():
             print(json.dumps(report, indent=2))
             return 0 if report["software_status"] == "source_matches" else 1
         if args.mode == "verify":
-            verify(Path(args.output).resolve())
-            print("Byte manifest consistent; scientific status unchanged.")
+            root = Path(args.output)
+            if args.require_completed:
+                print(json.dumps(verify_completed(root), indent=2))
+            else:
+                verify(root)
+                print("Byte manifest consistent; scientific status unchanged.")
             return 0
         report = run(args.checkouts, args.envs, args.output)
         print(json.dumps(report, indent=2))
         return 0 if report["software_status"] == "passed" else 1
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
 

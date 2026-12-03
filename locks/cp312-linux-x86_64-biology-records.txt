@@ -1,0 +1,5 @@
+# CPython 3.12 Linux x86_64 wheel hashes from PyPI release file pages.
+# These are software record-verification dependencies only.
+cryptography==46.0.7 --hash=sha256:42a1e5f98abb6391717978baf9f90dc28a743b7d9be7f0751a6f56a75d14065b
+cffi==2.0.0 --hash=sha256:3e17ed538242334bf70832644a32a7aae3d83b57567f9fd60a26257e992b79ba
+pycparser==2.22 --hash=sha256:c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc
