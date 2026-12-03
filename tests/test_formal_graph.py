@@ -414,7 +414,8 @@ theorem splitEmptyControl :
 theorem paddedBlockControl (x y : List Bool) (h : x.length = 2) :
     matrixApply [[true,false,false],[false,true,false]] (x ++ y) =
       matrixApply [[true,false],[false,true]] x :=
-  matrixBlockAction (UniformWidth.cons rfl (UniformWidth.cons rfl UniformWidth.nil)) x y 1 h
+  matrixBlockAction (show UniformWidth 2 [[true,false],[false,true]] from
+    UniformWidth.cons rfl (UniformWidth.cons rfl UniformWidth.nil)) x y 1 h
 #print axioms splitControl
 #print axioms splitEmptyControl
 #print axioms paddedBlockControl
