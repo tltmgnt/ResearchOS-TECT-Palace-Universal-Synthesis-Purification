@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),58)
+        self.assertEqual(len(names),71)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -103,6 +103,8 @@ class GraphContractTests(unittest.TestCase):
             parts.append(homology)
             rank,rank_witness=formal.emit_rank(name,case)
             parts.append(rank)
+            parts.append(formal.emit_linear(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.LINEAR_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.RANK_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
             names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
@@ -246,6 +248,43 @@ theorem distinctRootWords : ¬ WordEq [] [0] [1] := by
             if not expected:
                 self.assertIn("error:",run.stdout+run.stderr)
 
+    def test_split_actions_all_vectors_small_graphs(self):
+        def apply(a,x):
+            return [bool(sum(v and w for v,w in zip(row,x))%2) for row in a]
+        for edges in ([], [[0,1],[1,2]], [list(e) for e in combinations(range(4),2)]):
+            case={"vertices":list(range(4)),"edges":edges,
+                  "certificate":witnesses.make_certificate(4,edges)}
+            d=formal.rank_data(case)
+            a,b,c,l,s=(d[k] for k in ("boundary","basis","coordinates","left_inverse","right_inverse"))
+            for width in (len(edges),d["rank"]):
+                for mask in range(1<<width):
+                    x=[bool(mask & (1<<i)) for i in range(width)]
+                    if width==len(edges):
+                        self.assertEqual(apply(a,x),apply(b,apply(c,x)))
+                    if width==d["rank"]:
+                        self.assertEqual(apply(l,apply(b,x)),x)
+                        self.assertEqual(apply(c,apply(s,x)),x)
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_kernel_word_repetition_and_zero_rank(self):
+        case={"vertices":list(range(3)),"edges":[],
+              "certificate":witnesses.make_certificate(3,[])}
+        d=formal.rank_data(case)
+        parts=[palace.read(formal.CONTRACT).decode("utf-8"),"namespace Palace.FullProjection"]
+        for key in ("boundary","basis","coordinates","left_inverse","right_inverse"):
+            parts.append("def full_graph_rank_"+key+"_matrix : List (List Bool) := "+formal.bool_matrix(d[key]))
+        parts.append(formal.emit_linear("full_graph",case,d))
+        parts.append("theorem repeatedBasisControl : Palace.GraphContract.wordVector 3 [0,1,0] = [false,true,false] := rfl")
+        parts.append("end Palace.FullProjection")
+        names=["Palace.FullProjection.full_graph"+s for s in formal.LINEAR_SUFFIXES]+["Palace.FullProjection.repeatedBasisControl"]
+        parts.extend("#print axioms "+n for n in names)
+        path=self.root/"ZeroRank.lean"
+        path.write_text("\n".join(parts)+"\n",encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -257,7 +296,10 @@ theorem distinctRootWords : ¬ WordEq [] [0] [1] := by
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),58)
+        self.assertEqual(len(report["theorem_names"]),71)
+        self.assertTrue(report["matrix_action_additivity_kernel_checked"])
+        self.assertTrue(report["fixed_projection_split_actions_on_basis_words_kernel_checked"])
+        self.assertTrue(report["conditional_kernel_split_kernel_checked"])
         self.assertTrue(report["fixed_projection_boundary_split_factorization_kernel_checked"])
         self.assertTrue(report["fixed_projection_rank_count_identities_kernel_checked"])
         self.assertFalse(report["general_matrix_rank_dimension_theorem_kernel_checked"])
