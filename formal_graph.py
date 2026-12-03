@@ -504,11 +504,11 @@ def emit_direct_sum(name,case,rank):
            ("_encode_blocks",e+" = "+c+" ++ "+ns+"selectRows "+str(m)+" "+chords),
            ("_decode_encode",ns+"matrixProduct "+str(m)+" "+d+" "+e+" = "+ns+"identityMatrix "+str(m)),
            ("_encode_decode",ns+"matrixProduct "+str(m)+" "+e+" "+d+" = "+ns+"identityMatrix "+str(m)),
-           ("_boundary_blocks",ns+"matrixProduct "+str(m)+" "+a+" "+d+" = List.map (fun row => row ++ List.replicate "+str(k)+" false) "+b)]
+           ("_boundary_blocks",ns+"matrixProduct "+str(m)+" "+a+" "+d+" = "+bb+" ∧ "+bb+" = List.map (fun row => row ++ List.replicate "+str(k)+" false) "+b)]
     for suffix,statement in facts:
         body.extend(["set_option maxHeartbeats 8000000 in",
                      "set_option maxRecDepth 4096 in",
-                     "theorem "+p+suffix+" : "+statement+" := rfl"])
+                     "theorem "+p+suffix+" : "+statement+(" := ⟨rfl, rfl⟩" if suffix=="_boundary_blocks" else " := rfl")])
     return "\n".join(body),data
 
 def source_for(snapshots):
