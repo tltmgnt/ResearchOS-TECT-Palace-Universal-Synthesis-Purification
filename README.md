@@ -48,3 +48,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Reproducibility benchmark
 
 [Phase V benchmark](docs/BENCHMARK.md) compares three software-integrity methods on nine fixed synthetic fixtures with deterministic reports and explicit authenticity limitations.
+
+## Unified release rehearsal
+
+[Phase VI release candidate](docs/RELEASE.md) runs the synthetic core, canonical replay, local workbench, export and benchmark in one command. CI retains synthetic run artifacts. The optional upstream federation and independent scientific assessment remain separate.
