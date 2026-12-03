@@ -56,3 +56,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Release hardening
 
 [Phase VII hardening](docs/HARDENING.md) adds a pinned dependency metadata audit, matched external software observation scoring, and optional separately retained manifest digest verification.
+
+## Acceptance and integration consolidation
+
+[Phase VIII acceptance ledger](docs/ACCEPTANCE.md) defines measurable software and independent evaluation gates, introduces a CI audit of all eight pinned upstream checkouts, and supports optional evidence-byte binding for external software observations.
