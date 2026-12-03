@@ -27,3 +27,9 @@ jobs:
       - run: python -m palace verify runs/demo
       - run: python -m tect_bridge run --bundle runs/demo --core .canonical-core --output runs/tect
       - run: python -m tect_bridge verify --bundle runs/demo --core .canonical-core --output runs/tect
+      - run: python -m workbench --db runs/work.sqlite save runs/demo --expected-version 0
+      - run: python -m workbench --db runs/work.sqlite review demo-v1 1 --reviewer demo-reviewer --note "Synthetic review" --disposition question
+      - run: python -m workbench --db runs/work.sqlite verify demo-v1
+      - run: python -m workbench --db runs/work.sqlite export demo-v1 1 runs/export
+      - run: python -m palace verify runs/export
+      - run: python -m workbench --db runs/work.sqlite dashboard runs/workbench.html
