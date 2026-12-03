@@ -33,3 +33,5 @@ jobs:
       - run: python -m workbench --db runs/work.sqlite export demo-v1 1 runs/export
       - run: python -m palace verify runs/export
       - run: python -m workbench --db runs/work.sqlite dashboard runs/workbench.html
+      - run: python -m replay_benchmark run runs/benchmark
+      - run: python -m replay_benchmark verify runs/benchmark
