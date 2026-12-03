@@ -25,15 +25,20 @@ The Industrial Engineering and Architecture and Advanced Systems Engineering rep
 
 ## Run
 
-Use Python 3.11+ and Git. Prepare clean, trusted checkouts in a common directory, each named exactly as its GitHub repository name (including leading hyphens). Prepare a separate virtual environment for each under another directory with the same naming convention, and install that repository's documented dependencies in its own environment. Inspect and pin the full upstream source revisions and dependency versions before execution; this pilot only pins reviewed example file blobs and records actual HEADs. It does not fetch, install, or execute any code automatically on import. Run in an isolated, network-disabled local environment without lab credentials or facility access; the runner is not a network or process sandbox.
+Use Python 3.11+ and Git. Prepare clean, trusted checkouts in a common directory, each named exactly as its GitHub repository name (including leading hyphens). Prepare a separate virtual environment for each under another directory with the same naming convention, and install that repository's documented dependencies in its own environment. The eight source commits in sources.lock.json are pinned, and all ten referenced fixture blobs were checked against those commits through GitHub. Review the full source and pin dependency versions separately before execution. The lock establishes expected revision identity, not trust, authenticity, or environment reproducibility. It does not fetch, install, or execute any code automatically on import. Run in an isolated, network-disabled local environment without lab credentials or facility access; the runner is not a network or process sandbox.
 
-From this repository root:
+From this repository root, perform read-only source preflight before any optional execution:
+
+    python -m federation preflight --checkouts /path/to/checkouts
+
+Preflight only checks Git HEAD, tracked/untracked working-tree status and fixture bytes. Exit 0 means these checks match; exit 1 means at least one is blocked. It does not install dependencies, execute upstream examples, inspect ignored files or establish scientific validity. The runner also checks the pinned revision before execution.
+
 
     python -m federation run --checkouts /path/to/checkouts --envs /path/to/envs --output /path/to/new-run
     python -m federation verify /path/to/new-run
     python -m unittest discover -s tests -v
 
-The output directory must be new and outside source/environment trees. Missing repositories, dirty checkouts, fixture drift, absent environments, timeouts and upstream nonzero exits block the relevant adapter. The runner continues to capture other adapters. Exit 0 means all upstream software commands returned zero, 1 means one or more adapters were blocked, and 2 means the aggregate operation failed. An aggregate manifest check detects byte changes relative to the stored manifest, not authenticity or malicious replacement of both manifest and contents.
+The output directory must be new and outside source/environment trees. Missing repositories, dirty checkouts, source revision drift, fixture drift, absent environments, timeouts and upstream nonzero exits block the relevant adapter. The runner continues to capture other adapters. Exit 0 means all upstream software commands returned zero, 1 means one or more adapters were blocked, and 2 means the aggregate operation failed. An aggregate manifest check detects byte changes relative to the stored manifest, not authenticity or malicious replacement of both manifest and contents.
 
 ## Scientific acceptance is intentionally separate
 
