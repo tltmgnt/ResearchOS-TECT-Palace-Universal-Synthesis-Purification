@@ -472,7 +472,7 @@ def bitAt : Nat → List Bool → Bool
   | k+1, _ :: rest => bitAt k rest
 
 def dot : List Bool → List Bool → Bool
-  | a :: as, b :: bs => Bool.xor (a && b) (dot as bs)
+  | a :: restA, b :: restB => Bool.xor (a && b) (dot restA restB)
   | _, _ => false
 
 def matrixProduct (width : Nat) (a b : List (List Bool)) : List (List Bool) :=
