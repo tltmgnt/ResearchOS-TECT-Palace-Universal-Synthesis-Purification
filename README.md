@@ -112,3 +112,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Formal connectivity certification
 
 [Phase XXIII](docs/CONNECTIVITY_CERTIFICATION.md) adds explicit root-path and edge-label agreement witnesses, exact reachability partition theorems and distinct-label counts for the fixed synthetic projections in RC7. General H0 homology identification and verified typed graph extraction remain open.
+
+## Homology word presentation
+
+[Phase XXIV](docs/HOMOLOGY_PRESENTATION.md) adds a relation-level H0 identification, component root alphabet and concrete signed Euler count proofs in RC8. These are not a general vector-space dimension theorem or scientific validation.
