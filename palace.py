@@ -161,6 +161,9 @@ def intake(record_path, evidence_dir, output):
 def verify(output):
     root = Path(output)
     require(root.is_dir() and not root.is_symlink(), "invalid bundle directory")
+    for path in root.rglob("*"):
+        require(not path.is_symlink(), "symlink in bundle")
+        require(path.is_dir() or path.is_file(), "nonregular bundle entry")
     record_bytes = read(root / "record.json")
     record = decode(record_bytes)
     require(isinstance(record, dict) and isinstance(record.get("evidence"), list)
