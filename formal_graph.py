@@ -60,7 +60,7 @@ def emit_case(name,case):
     def expanded(i,var):
         return var if i in selected else "false"
     bindings=" ".join("("+v+" : Bool)" for v in variables)
-    hypotheses=" ".join("(h"+str(v)+" : "+xor([variables[i] for i in incident])+" = false)"
+    hypotheses=" ".join( "(_h"+str(v)+" : "+xor([variables[i] for i in incident])+" = false)"
                         for v,incident in enumerate(incidence))
     goals=[variables[i]+" = "+expanded(i,variables[chord]) for i in range(len(edges))]
     body=["theorem "+name+"_reconstruction "+bindings+" "+hypotheses+" :",
@@ -68,11 +68,10 @@ def emit_case(name,case):
           "  cases "+variables[chord]]
     for flag in (False,True):
         known={chord}
-        body.append("  · skip")
-        for v,i in order:
+        for step,(v,i) in enumerate(order):
             wanted="true" if flag and i in selected else "false"
-            body.append("    have p"+str(i)+" : "+variables[i]+" = "+wanted+" := by")
-            body.append("      have hp := h"+str(v))
+            body.append(("  · " if step==0 else "    ")+"have p"+str(i)+" : "+variables[i]+" = "+wanted+" := by")
+            body.append("      have hp := _h"+str(v))
             used=[j for j in incidence[v] if j!=i and j!=chord]
             palace.require(all(j in known for j in used),"invalid leaf proof order")
             if used:
