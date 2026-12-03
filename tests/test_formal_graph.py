@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),84)
+        self.assertEqual(len(names),99)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -104,6 +104,9 @@ class GraphContractTests(unittest.TestCase):
             rank,rank_witness=formal.emit_rank(name,case)
             parts.append(rank)
             parts.append(formal.emit_linear(name,case,rank_witness))
+            direct,_=formal.emit_direct_sum(name,case,rank_witness)
+            parts.append(direct)
+            names.extend("Palace.FullProjection."+name+s for s in formal.DIRECT_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.LINEAR_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.RANK_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
@@ -311,6 +314,34 @@ theorem denseRoundTripControl :
         names=["emptyEncodingControl","sparseEncodingControl","sparseRoundTripControl","denseRoundTripControl"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    def test_direct_sum_exhaustive_five_vertex_graphs(self):
+        possible=list(combinations(range(5),2))
+        for mask in range(1<<len(possible)):
+            edges=[list(e) for i,e in enumerate(possible) if mask & (1<<i)]
+            cert=witnesses.make_certificate(5,edges)
+            case={"vertices":list(range(5)),"edges":edges,"certificate":cert}
+            d=formal.rank_data(case)
+            split=formal.direct_sum_data(case,d)
+            self.assertEqual(split["rank"]+split["nullity"],len(edges))
+            self.assertEqual(split["rank"],len(cert["forest"]))
+            self.assertEqual(split["nullity"],len(cert["cycles"]))
+
+    def test_direct_sum_all_vectors_and_kernel_block(self):
+        def apply(a,x):
+            return [bool(sum(v and w for v,w in zip(row,x))%2) for row in a]
+        for edges in ([], [[0,1],[1,2]], [list(e) for e in combinations(range(4),2)]):
+            case={"vertices":list(range(4)),"edges":edges,
+                  "certificate":witnesses.make_certificate(4,edges)}
+            d=formal.rank_data(case)
+            split=formal.direct_sum_data(case,d)
+            m=len(edges);r=split["rank"]
+            for mask in range(1<<m):
+                x=[bool(mask & (1<<i)) for i in range(m)]
+                coord=apply(split["encode"],x)
+                self.assertEqual(apply(split["decode"],coord),x)
+                self.assertEqual(apply(split["encode"],apply(split["decode"],x)),x)
+                self.assertEqual(not any(apply(d["boundary"],x)),not any(coord[:r]))
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -322,7 +353,10 @@ theorem denseRoundTripControl :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),84)
+        self.assertEqual(len(report["theorem_names"]),99)
+        self.assertTrue(report["fixed_projection_direct_sum_matrix_identities_kernel_checked"])
+        self.assertTrue(report["conditional_split_pair_uniqueness_kernel_checked"])
+        self.assertFalse(report["general_rank_nullity_kernel_checked"])
         self.assertTrue(report["finite_boolean_vector_word_completeness_kernel_checked"])
         self.assertTrue(report["fixed_projection_split_actions_on_all_fixed_length_vectors_kernel_checked"])
         self.assertTrue(report["matrix_action_additivity_kernel_checked"])
