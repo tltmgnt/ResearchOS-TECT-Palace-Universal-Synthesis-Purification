@@ -186,8 +186,10 @@ theorem wordCancelControl : WordEq [] [1,1] [] :=
   WordEq.cancel 1 []
 theorem distinctRootWords : ¬ WordEq [] [0] [1] := by
   intro h
-  have hp := wordParityInvariant (fun v => v == 0)
-    (fun _ _ hm => nomatch hm) h
+  have compatible : ∀ a b : Nat, (a,b) ∈ ([] : List (Nat × Nat)) → (a == 0) = (b == 0) := by
+    intro a b hm
+    cases hm
+  have hp := wordParityInvariant (fun v => v == 0) compatible h
   have bad : true = false := hp
   cases bad
 #print axioms wordMoveControl
