@@ -1594,8 +1594,7 @@ theorem powTwoSuccForm (n : Nat) : ∃ k : Nat, 2^n = k+1 := by
   | succ n ih =>
     obtain ⟨k,hk⟩ := ih
     refine ⟨k+k+1,?_⟩
-    rw [Nat.pow_succ, Nat.mul_two, hk]
-    exact doubleSucc k
+    rw [Nat.pow_succ, Nat.mul_two, hk] <;> exact doubleSucc k
 
 theorem powTwoInjective (a b : Nat) (h : 2^a = 2^b) : a = b := by
   induction a generalizing b with
