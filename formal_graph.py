@@ -24,7 +24,11 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.pureLift","Palace.GraphContract.reachTransport",
             "Palace.GraphContract.wordMapSound","Palace.GraphContract.wordToRoots",
             "Palace.GraphContract.h0WordIdentification","Palace.GraphContract.wordParityInvariant",
-            "Palace.GraphContract.splitFactorImage","Palace.GraphContract.splitFactorCoordinates"]
+            "Palace.GraphContract.splitFactorImage","Palace.GraphContract.splitFactorCoordinates",
+            "Palace.GraphContract.dotAdd","Palace.GraphContract.matrixApplyAdd",
+            "Palace.GraphContract.composeApplyAdd","Palace.GraphContract.basisAgreementAt",
+            "Palace.GraphContract.mapsAgreeOnWords","Palace.GraphContract.splitKernel",
+            "Palace.GraphContract.splitDecompose"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -400,6 +404,50 @@ def emit_rank(name,case):
                  "    "+edges+".length = "+str(r)+" + "+chord+".length := ⟨rfl, rfl⟩"])
     return "\n".join(body),data
 
+LINEAR_SUFFIXES=("_linear_factor_on_words","_linear_left_on_words","_linear_right_on_words")
+
+def emit_linear(name,case,data):
+    palace.require(name in NAMES,"unsupported projection name")
+    r=validate_rank_data(case,data)
+    m=len(case["edges"])
+    p=name+"_rank"
+    a=p+"_boundary_matrix";b=p+"_basis_matrix";c=p+"_coordinates_matrix"
+    l=p+"_left_inverse_matrix";s=p+"_right_inverse_matrix"
+    ns="Palace.GraphContract."
+    apply=ns+"matrixApply "
+    pairs=[
+        ("factor",m,apply+a,"fun x => "+apply+b+" ("+apply+c+" x)",
+         ns+"matrixApplyAdd "+a,ns+"composeApplyAdd "+b+" "+c),
+        ("left",r,"fun x => "+apply+l+" ("+apply+b+" x)","fun x => x",
+         ns+"composeApplyAdd "+l+" "+b,"fun _ _ => rfl"),
+        ("right",r,"fun x => "+apply+c+" ("+apply+s+" x)","fun x => x",
+         ns+"composeApplyAdd "+c+" "+s,"fun _ _ => rfl"),
+    ]
+    body=[]
+    for kind,width,f,g,fadd,gadd in pairs:
+        prefix=name+"_linear_"+kind
+        fn=prefix+"_f";gn=prefix+"_g"
+        indices=nat_list(list(range(width)))
+        body.extend(["def "+fn+" : List Bool → List Bool := "+f,
+                     "def "+gn+" : List Bool → List Bool := "+g])
+        for i in range(width):
+            vec="("+ns+"basisVector "+str(width)+" "+str(i)+")"
+            body.extend(["set_option maxHeartbeats 2000000 in",
+                         "theorem "+prefix+"_basis_"+str(i)+" : "+fn+" "+vec+" = "+gn+" "+vec+" := rfl"])
+        term=ns+"BasisAgreement.nil"
+        for i in reversed(range(width)):
+            term="("+ns+"BasisAgreement.cons "+prefix+"_basis_"+str(i)+" "+term+")"
+        body.extend(["theorem "+prefix+"_agreement : "+ns+"BasisAgreement "+str(width)+" "+fn+" "+gn+" "+indices+" :=",
+                     "  "+term,
+                     "set_option maxHeartbeats 2000000 in",
+                     "theorem "+prefix+"_on_words (word : List Nat)",
+                     "    (inside : ∀ i, i ∈ word → i ∈ ("+indices+" : List Nat)) :",
+                     "    "+fn+" ("+ns+"wordVector "+str(width)+" word) =",
+                     "      "+gn+" ("+ns+"wordVector "+str(width)+" word) :=",
+                     "  "+ns+"mapsAgreeOnWords "+str(width)+" "+fn+" "+gn,
+                     "    ("+fadd+") ("+gadd+") rfl "+indices+" "+prefix+"_agreement word inside"])
+    return "\n".join(body)
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -420,6 +468,8 @@ def source_for(snapshots):
         parts.append(homology)
         rank,rank_witness=emit_rank(name,case)
         parts.append(rank)
+        parts.append(emit_linear(name,case,rank_witness))
+        names.extend("Palace.FullProjection."+name+s for s in LINEAR_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in RANK_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
         names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
@@ -489,9 +539,12 @@ def build(snapshots,lean):
             "fixed_projection_boundary_split_factorization_kernel_checked":True,
             "fixed_projection_rank_count_identities_kernel_checked":True,
             "general_matrix_rank_dimension_theorem_kernel_checked":False,
+            "matrix_action_additivity_kernel_checked":True,
+            "fixed_projection_split_actions_on_basis_words_kernel_checked":True,
+            "conditional_kernel_split_kernel_checked":True,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; a general matrix-to-linear-map and rank dimension theorem is not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all supported finite coordinate words using additivity and basis agreement. A general matrix multiplication composition, dimension and rank-nullity theorem is not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
