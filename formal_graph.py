@@ -122,7 +122,7 @@ def parse_axioms(output,names):
         lines=[line.strip() for line in output.splitlines() if "'"+name+"' " in line
                and ("depends on axioms:" in line or "does not depend on any axioms" in line)]
         palace.require(lines==["'"+name+"' does not depend on any axioms"],
-                       "nonempty, missing or ambiguous axiom report: "+name)
+                       "nonempty, missing or ambiguous axiom report: "+name+": "+repr(lines))
         result[name]=[]
     return result
 
