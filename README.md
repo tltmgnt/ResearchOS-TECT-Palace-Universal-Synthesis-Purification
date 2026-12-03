@@ -44,3 +44,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Persistent research workbench
 
 [Phase IV workbench](docs/WORKBENCH.md) stores versioned synthetic bundles and declared review history in SQLite, supports replay export, and generates an offline expandable dashboard.
+
+## Reproducibility benchmark
+
+[Phase V benchmark](docs/BENCHMARK.md) compares three software-integrity methods on nine fixed synthetic fixtures with deterministic reports and explicit authenticity limitations.
