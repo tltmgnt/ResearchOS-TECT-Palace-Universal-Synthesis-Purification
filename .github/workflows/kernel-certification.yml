@@ -16,6 +16,18 @@ jobs:
           ref: eec518c3842d8a45faf859582ef0e90500900704
           path: .remetheon-core
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/ResearchOs
+          ref: f0a0f42d09b532ae797e0497d8e089f21f7cb2cd
+          path: .canonical-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: tltmgnt/TopoRepair-Universal
+          ref: 65d04ec12495374a79572614496fec4020a3a27e
+          path: .toporepair-core
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -42,6 +54,18 @@ jobs:
         run: |
           RID=$(python -m proof_memory --db runs/kernel-memory.sqlite admit --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN")
           python -m proof_memory --db runs/kernel-memory.sqlite replay "$RID" --bundle runs/demo --remetheon .remetheon-core --lean "$PALACE_LEAN" --output runs/kernel-memory
+      - name: Unified mathematical release rehearsal and fresh verification
+        run: |
+          python -m mathematical_release run --core .canonical-core --remetheon .remetheon-core --toporepair .toporepair-core --lean "$PALACE_LEAN" --output runs/math-release
+          python -m mathematical_release verify --core .canonical-core --remetheon .remetheon-core --toporepair .toporepair-core --lean "$PALACE_LEAN" --output runs/math-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-unified-mathematical-release
+          path: |
+            runs/math-release/
+            runs/kernel-toolchain/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: palace-scoped-kernel-evidence
