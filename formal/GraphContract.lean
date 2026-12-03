@@ -201,8 +201,15 @@ theorem incidenceParity (v : Nat) (x : Nat → Bool)
   induction edges generalizing i with
   | nil => rfl
   | cons e es ih =>
-    cases h : (v == e.1) || (v == e.2) <;>
-      simp only [incidenceAt, endpointBoundary, h, parity, ih]
+    change parity x (match (v == e.1) || (v == e.2) with
+      | true => i :: incidenceAt v (i+1) es
+      | false => incidenceAt v (i+1) es) =
+      (match (v == e.1) || (v == e.2) with
+      | true => Bool.xor (x i) (endpointBoundary v x (i+1) es)
+      | false => endpointBoundary v x (i+1) es)
+    cases (v == e.1) || (v == e.2)
+    · exact ih (i+1)
+    · exact congrArg (Bool.xor (x i)) (ih (i+1))
 
 theorem xorSwap (a b c : Bool) :
     Bool.xor b (Bool.xor a c) = Bool.xor a (Bool.xor b c) := by
