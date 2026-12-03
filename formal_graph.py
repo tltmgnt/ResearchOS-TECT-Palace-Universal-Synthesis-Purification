@@ -259,7 +259,8 @@ def emit_connectivity(name,case):
     term="Palace.GraphContract.LabelEdges.nil"
     for _ in edges:
         term="(Palace.GraphContract.LabelEdges.cons rfl "+term+")"
-    body.extend(["theorem "+prefix+"_agreement : Palace.GraphContract.LabelEdges "+label+" "+endpoint+" :=",
+    body.extend(["set_option maxHeartbeats 8000000 in",
+                     "theorem "+prefix+"_agreement : Palace.GraphContract.LabelEdges "+label+" "+endpoint+" :=",
                  "  "+term])
     terms=[]
     for path in data["paths"]:
@@ -432,14 +433,14 @@ def emit_linear(name,case,data):
                      "def "+gn+" : List Bool → List Bool := "+g])
         for i in range(width):
             vec="("+ns+"basisVector "+str(width)+" "+str(i)+")"
-            body.extend(["set_option maxHeartbeats 2000000 in",
+            body.extend(["set_option maxHeartbeats 8000000 in",
                          "theorem "+prefix+"_basis_"+str(i)+" : "+fn+" "+vec+" = "+gn+" "+vec+" := rfl"])
         term=ns+"BasisAgreement.nil"
         for i in reversed(range(width)):
             term="("+ns+"BasisAgreement.cons "+prefix+"_basis_"+str(i)+" "+term+")"
         body.extend(["theorem "+prefix+"_agreement : "+ns+"BasisAgreement "+str(width)+" "+fn+" "+gn+" "+indices+" :=",
                      "  "+term,
-                     "set_option maxHeartbeats 2000000 in",
+                     "set_option maxHeartbeats 8000000 in",
                      "theorem "+prefix+"_on_words (word : List Nat)",
                      "    (inside : ∀ i, i ∈ word → i ∈ ("+indices+" : List Nat)) :",
                      "    "+fn+" ("+ns+"wordVector "+str(width)+" word) =",
@@ -516,7 +517,7 @@ def build(snapshots,lean):
         path=Path(tmp)/"FullProjection.lean";path.write_bytes(code)
         run=subprocess.run([lean,str(path)],cwd=tmp,capture_output=True,text=True,timeout=120)
         palace.require(run.returncode==0 and "warning:" not in run.stdout+run.stderr,
-                       "full projection kernel rejected: "+(run.stdout+run.stderr)[-3000:])
+                       "full projection kernel rejected: "+(run.stdout+run.stderr)[:10000])
         axioms=parse_axioms(run.stdout,names)
         palace.require(path.read_bytes()==code,"proof source changed during replay")
     report={"schema_version":1,"status":"kernel_checked_endpoint_incidence_schedule_and_fixed_projection_cycle_spaces",
