@@ -1,7 +1,6 @@
 """Pinned REMETHEON finite graph bridge for synthetic evidence metadata only."""
 import argparse
 import hashlib
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -212,7 +211,7 @@ def main(argv=None):
         lean=shutil.which(a.lean) if a.lean else None
         palace.require(not a.lean or lean is not None,"requested Lean not found")
         if lean:
-            lean=str(Path(lean).resolve())
+            lean=str(Path(lean).absolute())
         snapshots=topo.bundle_snapshots(a.bundle)
         if a.mode=="run":
             palace.write_bundle(build(snapshots,a.remetheon,lean),a.output)
