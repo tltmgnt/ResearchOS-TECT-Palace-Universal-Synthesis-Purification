@@ -672,9 +672,31 @@ theorem boolBasisLaws : BasisAddLaws Bool.xor false := by
     cases a <;> cases b <;> rfl
 theorem boolBasisMembership (a : Bool) (xs : List Bool) :
     a ∈ xs ∨ (a ∈ xs → False) := by
-  cases (inferInstance : Decidable (a ∈ xs)) with
-  | isTrue h => exact Or.inl h
-  | isFalse h => exact Or.inr h
+  induction xs with
+  | nil =>
+    apply Or.inr
+    intro h
+    cases h
+  | cons b rest ih =>
+    have same : a = b ∨ (a = b → False) := by
+      cases a <;> cases b
+      · exact Or.inl rfl
+      · exact Or.inr (fun h => by cases h)
+      · exact Or.inr (fun h => by cases h)
+      · exact Or.inl rfl
+    cases same with
+    | inl he =>
+      cases he
+      exact Or.inl (List.Mem.head rest)
+    | inr hn =>
+      cases ih with
+      | inl hm => exact Or.inl (List.Mem.tail b hm)
+      | inr ht =>
+        apply Or.inr
+        intro h
+        cases h with
+        | head => exact hn rfl
+        | tail _ hm => exact ht hm
 theorem boolBasisDomain : ExactListing [false,true] (fun _ : Bool => True) := by
   constructor
   · intro a
