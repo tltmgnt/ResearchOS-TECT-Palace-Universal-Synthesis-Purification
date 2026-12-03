@@ -574,8 +574,10 @@ theorem composeApplyAdd (a b : List (List Bool)) (x y : List Bool) :
       congrArg (matrixApply a) (matrixApplyAdd b x y)
     _ = _ := matrixApplyAdd a (matrixApply b x) (matrixApply b y)
 
-def basisVector (n i : Nat) : List Bool :=
-  (List.range n).map (fun j => i == j)
+def basisVector : Nat → Nat → List Bool
+  | 0, _ => []
+  | n+1, 0 => true :: List.replicate n false
+  | n+1, i+1 => false :: basisVector n i
 
 -- Finite coordinate words allow arbitrary repetition and cancellation.
 def wordVector (n : Nat) : List Nat → List Bool
@@ -650,6 +652,99 @@ theorem splitDecompose {X R : Type}
       _ = zeroR := cancelR (c x)
   · exact cancelX x (s (c x))
 
+-- A constructive encoder for every finite Boolean coordinate list.
+def coordinateIndices : Nat → List Nat
+  | 0 => []
+  | n+1 => 0 :: (coordinateIndices n).map Nat.succ
+
+def encodeVector : List Bool → List Nat
+  | [] => []
+  | false :: xs => (encodeVector xs).map Nat.succ
+  | true :: xs => 0 :: (encodeVector xs).map Nat.succ
+
+theorem zeroVectorLeft (xs : List Bool) :
+    xorVector (List.replicate xs.length false) xs = xs := by
+  induction xs with
+  | nil => rfl
+  | cons b rest ih =>
+    change Bool.xor false b :: xorVector (List.replicate rest.length false) rest =
+      b :: rest
+    rw [xorLeftZero, ih]
+
+theorem shiftWord (n : Nat) (word : List Nat) :
+    wordVector (n+1) (word.map Nat.succ) = false :: wordVector n word := by
+  induction word with
+  | nil => rfl
+  | cons i rest ih =>
+    change xorVector (false :: basisVector n i) (wordVector (n+1) (rest.map Nat.succ)) =
+      false :: xorVector (basisVector n i) (wordVector n rest)
+    rw [ih]
+    rfl
+
+theorem wordComplete (xs : List Bool) :
+    wordVector xs.length (encodeVector xs) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons b rest ih =>
+    cases b
+    · exact (shiftWord rest.length (encodeVector rest)).trans (congrArg (List.cons false) ih)
+    · change xorVector (true :: List.replicate rest.length false)
+        (wordVector (rest.length+1) ((encodeVector rest).map Nat.succ)) = true :: rest
+      rw [shiftWord, ih]
+      change true :: xorVector (List.replicate rest.length false) rest = true :: rest
+      rw [zeroVectorLeft]
+
+theorem mappedMember {A B : Type} (f : A → B) {xs : List A} {x : A}
+    (h : x ∈ xs) : f x ∈ xs.map f := by
+  induction h with
+  | head => exact List.Mem.head _
+  | tail a _ ih => exact List.Mem.tail (f a) ih
+
+theorem mappedInclusion {A B : Type} (f : A → B) (xs ys : List A)
+    (contained : ∀ x, x ∈ xs → x ∈ ys) :
+    ∀ b, b ∈ xs.map f → b ∈ ys.map f := by
+  induction xs with
+  | nil =>
+    intro b hb
+    cases hb
+  | cons a rest ih =>
+    intro b hb
+    change b ∈ (f a :: rest.map f) at hb
+    cases hb with
+    | head => exact mappedMember f (contained a (List.Mem.head rest))
+    | tail _ hm => exact ih (fun x hx => contained x (List.Mem.tail a hx)) b hm
+
+theorem encodeSupported (xs : List Bool) :
+    ∀ i, i ∈ encodeVector xs → i ∈ coordinateIndices xs.length := by
+  induction xs with
+  | nil =>
+    intro i hi
+    cases hi
+  | cons b rest ih =>
+    have hs := mappedInclusion Nat.succ (encodeVector rest) (coordinateIndices rest.length) ih
+    cases b
+    · intro i hi
+      exact List.Mem.tail 0 (hs i hi)
+    · intro i hi
+      change i ∈ (0 :: (encodeVector rest).map Nat.succ) at hi
+      cases hi with
+      | head => exact List.Mem.head _
+      | tail _ hm => exact List.Mem.tail 0 (hs i hm)
+
+theorem mapsAgreeOnVectors (n : Nat) (f g : List Bool → List Bool)
+    (fAdd : ∀ x y, f (xorVector x y) = xorVector (f x) (f y))
+    (gAdd : ∀ x y, g (xorVector x y) = xorVector (g x) (g y))
+    (zeroAgree : f (List.replicate n false) = g (List.replicate n false))
+    (agree : BasisAgreement n f g (coordinateIndices n))
+    (x : List Bool) (shape : x.length = n) : f x = g x := by
+  have hw := wordComplete x
+  have hs := encodeSupported x
+  rw [shape] at hw hs
+  have he := mapsAgreeOnWords n f g fAdd gAdd zeroAgree (coordinateIndices n)
+    agree (encodeVector x) hs
+  rw [hw] at he
+  exact he
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -692,3 +787,11 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.mapsAgreeOnWords
 #print axioms Palace.GraphContract.splitKernel
 #print axioms Palace.GraphContract.splitDecompose
+
+#print axioms Palace.GraphContract.zeroVectorLeft
+#print axioms Palace.GraphContract.shiftWord
+#print axioms Palace.GraphContract.wordComplete
+#print axioms Palace.GraphContract.mappedMember
+#print axioms Palace.GraphContract.mappedInclusion
+#print axioms Palace.GraphContract.encodeSupported
+#print axioms Palace.GraphContract.mapsAgreeOnVectors
