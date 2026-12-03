@@ -11,7 +11,9 @@ import graph_witnesses as witnesses
 import palace
 
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
-ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoefficients"]
+ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoefficients",
+            "Palace.GraphContract.parityZero","Palace.GraphContract.scheduleZero",
+            "Palace.GraphContract.forestZeroFromSchedule","Palace.GraphContract.reconstructFromSchedule"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -137,15 +139,17 @@ def build(snapshots,lean):
                        "full projection kernel rejected: "+(run.stdout+run.stderr)[-3000:])
         axioms=parse_axioms(run.stdout,names)
         palace.require(path.read_bytes()==code,"proof source changed during replay")
-    report={"schema_version":1,"status":"kernel_checked_conditional_algebra_and_fixed_projection_cycle_spaces",
+    report={"schema_version":1,"status":"kernel_checked_conditional_schedule_algebra_and_fixed_projection_cycle_spaces",
             "basis":"synthetic software graphs only","scientific_status":"UNASSURED",
             "authorization":"NONE","lean_version":ver.stdout.strip().splitlines()[0],
             "theorem_names":names,"transitive_axioms":axioms,
             "source_sha256":palace.digest(code),**binding,
             "general_graph_theorem_unconditional":False,
+            "forest_zero_derived_from_elimination_schedule":True,
+            "all_spanning_forests_admit_schedule_formally_proved":False,
             "python_implementation_formally_refined":False,
             "h0_kernel_certified":False,
-            "limitations":["Abstract reconstruction assumes XOR closure, chord coordinates, cycle expansion and forest-zero property.",
+            "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete formulas cover all edges of the two selected one-cycle projections only.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
