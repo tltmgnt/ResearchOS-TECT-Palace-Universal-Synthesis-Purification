@@ -32,7 +32,9 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.zeroVectorLeft","Palace.GraphContract.shiftWord",
             "Palace.GraphContract.wordComplete","Palace.GraphContract.mappedMember",
             "Palace.GraphContract.mappedInclusion","Palace.GraphContract.encodeSupported",
-            "Palace.GraphContract.mapsAgreeOnVectors"]
+            "Palace.GraphContract.mapsAgreeOnVectors",
+            "Palace.GraphContract.splitPairUnique","Palace.GraphContract.splitPairExistsUnique",
+            "Palace.GraphContract.splitPairKernel"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -463,6 +465,52 @@ def emit_linear(name,case,data):
                      "    ("+fadd+") ("+gadd+") rfl "+prefix+"_agreement x shape"])
     return "\n".join(body)
 
+DIRECT_SUFFIXES=("_direct_cycle_columns","_direct_decode_blocks","_direct_encode_blocks",
+                 "_direct_decode_encode","_direct_encode_decode","_direct_boundary_blocks")
+
+def direct_sum_data(case,rank):
+    r=validate_rank_data(case,rank)
+    m=len(case["edges"]);n=len(case["vertices"])
+    cycles=case["certificate"]["cycles"]
+    chords=[row["chord"] for row in cycles]
+    k=len(chords)
+    palace.require(r+k==m,"direct sum dimension mismatch")
+    kernel=[[i in row["edges"] for row in cycles] for i in range(m)]
+    q=[[i==j for i in range(m)] for j in chords]
+    decode=[a+b for a,b in zip(rank["right_inverse"],kernel)]
+    encode=rank["coordinates"]+q
+    boundary_blocks=[row+[False]*k for row in rank["basis"]]
+    palace.require(matrix_product(decode,encode,m)==identity_matrix(m),"decode-encode mismatch")
+    palace.require(matrix_product(encode,decode,m)==identity_matrix(m),"encode-decode mismatch")
+    palace.require(matrix_product(rank["boundary"],decode,m)==boundary_blocks,"boundary block mismatch")
+    palace.require(len(boundary_blocks)==n,"boundary block height mismatch")
+    return {"rank":r,"nullity":k,"chords":chords,"cycles":[row["edges"] for row in cycles],
+            "kernel_columns":kernel,"decode":decode,"encode":encode,"boundary_blocks":boundary_blocks}
+
+def emit_direct_sum(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    data=direct_sum_data(case,rank)
+    p=name+"_direct";m=len(case["edges"]);k=data["nullity"];q=name+"_rank"
+    ns="Palace.GraphContract."
+    a=q+"_boundary_matrix";b=q+"_basis_matrix";c=q+"_coordinates_matrix";s=q+"_right_inverse_matrix"
+    body=[]
+    for key in ("kernel_columns","decode","encode","boundary_blocks"):
+        body.append("def "+p+"_"+key+"_matrix : List (List Bool) := "+bool_matrix(data[key]))
+    km=p+"_kernel_columns_matrix";d=p+"_decode_matrix";e=p+"_encode_matrix";bb=p+"_boundary_blocks_matrix"
+    cycles="["+", ".join(nat_list(es) for es in data["cycles"])+"]"
+    chords=nat_list(data["chords"])
+    facts=[("_cycle_columns",km+" = "+ns+"cycleColumns "+str(m)+" "+cycles),
+           ("_decode_blocks",d+" = List.zipWith List.append "+s+" "+km),
+           ("_encode_blocks",e+" = "+c+" ++ "+ns+"selectRows "+str(m)+" "+chords),
+           ("_decode_encode",ns+"matrixProduct "+str(m)+" "+d+" "+e+" = "+ns+"identityMatrix "+str(m)),
+           ("_encode_decode",ns+"matrixProduct "+str(m)+" "+e+" "+d+" = "+ns+"identityMatrix "+str(m)),
+           ("_boundary_blocks",ns+"matrixProduct "+str(m)+" "+a+" "+d+" = List.map (fun row => row ++ List.replicate "+str(k)+" false) "+b)]
+    for suffix,statement in facts:
+        body.extend(["set_option maxHeartbeats 8000000 in",
+                     "set_option maxRecDepth 4096 in",
+                     "theorem "+p+suffix+" : "+statement+" := rfl"])
+    return "\n".join(body),data
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -484,6 +532,9 @@ def source_for(snapshots):
         rank,rank_witness=emit_rank(name,case)
         parts.append(rank)
         parts.append(emit_linear(name,case,rank_witness))
+        direct,direct_data=emit_direct_sum(name,case,rank_witness)
+        parts.append(direct)
+        names.extend("Palace.FullProjection."+name+s for s in DIRECT_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in LINEAR_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in RANK_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
@@ -498,6 +549,8 @@ def source_for(snapshots):
                      "connectivity":components,
                      "homology_presentation":homology_data,
                      "boundary_rank_witness":rank_witness,
+                     "direct_sum_witness":direct_data,
+                     "direct_sum_witness_sha256":palace.digest(palace.encode(direct_data)),
                      "boundary_rank_witness_sha256":palace.digest(palace.encode(rank_witness)),
                      "homology_presentation_sha256":palace.digest(palace.encode(homology_data)),
                      "connectivity_sha256":palace.digest(palace.encode(components)),
@@ -559,9 +612,12 @@ def build(snapshots,lean):
             "conditional_kernel_split_kernel_checked":True,
             "finite_boolean_vector_word_completeness_kernel_checked":True,
             "fixed_projection_split_actions_on_all_fixed_length_vectors_kernel_checked":True,
+            "fixed_projection_direct_sum_matrix_identities_kernel_checked":True,
+            "conditional_split_pair_uniqueness_kernel_checked":True,
+            "general_rank_nullity_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. A general matrix multiplication composition, dimension and rank-nullity theorem is not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The direct-sum coordinate matrices are checked by concrete block and inverse identities; the conditional unique-pair theorems are not instantiated as a general linear isomorphism. A general matrix multiplication composition, dimension and rank-nullity theorem is not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
