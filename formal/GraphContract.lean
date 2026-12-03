@@ -50,7 +50,97 @@ theorem uniqueCoefficients {E : Type u} {C : Type v}
     _ = expand b (chord c) := same (chord c)
     _ = b c := coordinates b c
 
+-- A finite elimination witness is independent of the chain values.
+-- A row states that e is the sole not-yet-eliminated edge in its parity equation.
+def parity {E : Type u} (x : E → Bool) : List E → Bool
+  | [] => false
+  | e :: es => Bool.xor (x e) (parity x es)
+
+theorem parityZero {E : Type u} (x : E → Bool) (es : List E)
+    (h : ∀ e, e ∈ es → x e = false) : parity x es = false := by
+  induction es with
+  | nil => rfl
+  | cons e rest ih =>
+    have he : x e = false := h e (List.Mem.head rest)
+    have hr : parity x rest = false :=
+      ih (fun f hf => h f (List.Mem.tail e hf))
+    calc
+      parity x (e :: rest) = Bool.xor (x e) (parity x rest) := rfl
+      _ = Bool.xor false false := by rw [he, hr]
+      _ = false := rfl
+
+inductive Schedule {E : Type u} (row : E → List E → Prop) (seeds : List E) :
+    List E → Prop where
+  | start : Schedule row seeds seeds
+  | step {known : List E} {e : E} {others : List E} :
+      Schedule row seeds known →
+      (∀ f, f ∈ others → f ∈ known) →
+      row e others →
+      Schedule row seeds (e :: known)
+
+theorem scheduleZero {E : Type u} (row : E → List E → Prop)
+    (seeds done : List E) (schedule : Schedule row seeds done)
+    (x : E → Bool) (seedZero : ∀ e, e ∈ seeds → x e = false)
+    (equations : ∀ e others, row e others →
+      Bool.xor (x e) (parity x others) = false) :
+    ∀ e, e ∈ done → x e = false := by
+  induction schedule with
+  | start => exact seedZero
+  | @step known e others _prior inputs valid ih =>
+    have hp : parity x others = false :=
+      parityZero x others (fun f hf => ih f (inputs f hf))
+    have hx := equations e others valid
+    rw [hp] at hx
+    have he : x e = false := eqOfXorZero (x e) false hx
+    intro f hf
+    cases List.mem_cons.mp hf with
+    | inl same =>
+      exact (congrArg x same).trans he
+    | inr mem => exact ih f mem
+
+theorem forestZeroFromSchedule {E : Type u} {C : Type v}
+    (cycle : (E → Bool) → Prop) (chord : C → E)
+    (row : E → List E → Prop) (seeds done : List E)
+    (schedule : Schedule row seeds done)
+    (seedChords : ∀ e, e ∈ seeds → ∃ c, chord c = e)
+    (covers : ∀ e, e ∈ done)
+    (equations : ∀ x, cycle x → ∀ e others, row e others →
+      Bool.xor (x e) (parity x others) = false)
+    (x : E → Bool) (hx : cycle x)
+    (zeroChords : ∀ c, x (chord c) = false) (e : E) :
+    x e = false := by
+  have seedZero : ∀ f, f ∈ seeds → x f = false := by
+    intro f hf
+    obtain ⟨c, hc⟩ := seedChords f hf
+    exact (congrArg x hc).symm.trans (zeroChords c)
+  exact scheduleZero row seeds done schedule x seedZero
+    (equations x hx) e (covers e)
+
+theorem reconstructFromSchedule {E : Type u} {C : Type v}
+    (cycle : (E → Bool) → Prop) (chord : C → E)
+    (expand : (C → Bool) → E → Bool)
+    (closed : ∀ x y, cycle x → cycle y →
+      cycle (fun e => Bool.xor (x e) (y e)))
+    (expansionCycle : ∀ a, cycle (expand a))
+    (coordinates : ∀ a c, expand a (chord c) = a c)
+    (row : E → List E → Prop) (seeds done : List E)
+    (schedule : Schedule row seeds done)
+    (seedChords : ∀ e, e ∈ seeds → ∃ c, chord c = e)
+    (covers : ∀ e, e ∈ done)
+    (equations : ∀ x, cycle x → ∀ e others, row e others →
+      Bool.xor (x e) (parity x others) = false)
+    (x : E → Bool) (hx : cycle x) (e : E) :
+    expand (fun c => x (chord c)) e = x e :=
+  reconstruct cycle chord expand closed expansionCycle coordinates
+    (forestZeroFromSchedule cycle chord row seeds done schedule seedChords covers equations)
+    x hx e
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
 #print axioms Palace.GraphContract.uniqueCoefficients
+
+#print axioms Palace.GraphContract.parityZero
+#print axioms Palace.GraphContract.scheduleZero
+#print axioms Palace.GraphContract.forestZeroFromSchedule
+#print axioms Palace.GraphContract.reconstructFromSchedule
