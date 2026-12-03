@@ -64,3 +64,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Synthetic software integration
 
 [Phase IX integration](docs/SYNTHETIC_INTEGRATION.md) configures CI for eight fixed synthetic software examples in separate platform-specific runtime environments. Execution success must be confirmed by actual workflow results; this does not provide scientific validation.
+
+## Evidence topology
+
+[Phase XII evidence topology](docs/EVIDENCE_TOPOLOGY.md) derives typed claim, evidence, provenance and review graphs from verified synthetic bundles or workbench history. It reports graph invariants, missing gates and repeated evidence relationships without inferring scientific validity or reviewer independence.
