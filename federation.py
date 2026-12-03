@@ -7,11 +7,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 
-# Observed fixture blob IDs, not full-source pins. Actual HEADs are recorded.
+# Fixture blobs and source revisions are pinned separately. Actual HEADs are recorded.
 # Each step is a fixed upstream CLI; no commands are accepted from input records.
 SPECS = {
     "interfaces": (
@@ -76,6 +77,55 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args],
                                    text=True, stderr=subprocess.STDOUT, timeout=30).strip()
 
+def load_pins():
+    lock = json.loads(Path(__file__).with_name("sources.lock.json").read_text(encoding="utf-8"))
+    pins = lock["repositories"]
+    if lock["schema_version"] != 1 or set(pins) != {spec[0] for spec in SPECS.values()}:
+        raise ValueError("source lock coverage mismatch")
+    if not all(isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha) for sha in pins.values()):
+        raise ValueError("invalid source revision")
+    return pins
+
+def check_source(spec, checkout, pins):
+    name, fixtures, _ = spec
+    root = checkout / name
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError("checkout missing or symlinked")
+    if git(root, "rev-parse", "--show-toplevel") != str(root.resolve()):
+        raise ValueError("not an independent checkout")
+    if git(root, "status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("checkout has uncommitted or untracked changes")
+    head = git(root, "rev-parse", "HEAD")
+    if head != pins[name]:
+        raise ValueError("source revision mismatch: " + head)
+    observed = {}
+    for path in fixtures:
+        item = root / path
+        if not item.is_file() or any(p.is_symlink() for p in (item, *item.parents) if p != root.parent):
+            raise ValueError("fixture missing or symlinked: " + path)
+        observed[path] = blob_id(item)
+    if observed != fixtures:
+        raise ValueError("reviewed fixture drift")
+    return {"commit": head, "fixtures": observed}
+
+def preflight(checkouts):
+    """Read-only checkout inspection; does not run upstream code."""
+    checkout = Path(checkouts).resolve()
+    pins = load_pins()
+    rows = {}
+    for key, spec in SPECS.items():
+        name = spec[0]
+        row = {"repository": name, "expected_commit": pins[name], "status": "blocked"}
+        try:
+            row.update(check_source(spec, checkout, pins))
+            row["status"] = "source_matches"
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            row["reason"] = str(exc)
+        rows[key] = row
+    return {"scope": "source metadata and fixture bytes only",
+            "software_status": "source_matches" if all(r["status"] == "source_matches" for r in rows.values()) else "blocked",
+            "scientific_status": "UNASSURED", "authorization": "NONE", "components": rows}
+
 def inventory(root):
     hashes = {}
     for path in sorted(root.rglob("*")):
@@ -96,16 +146,9 @@ def execute(spec, checkout, envdir, out):
     root = checkout / name
     row = {"repository": name, "status": "blocked", "steps": [], "scientific_status": "UNASSURED"}
     try:
-        if not root.is_dir():
-            raise ValueError("checkout missing")
-        if git(root, "rev-parse", "--show-toplevel") != str(root.resolve()):
-            raise ValueError("not an independent checkout")
-        if git(root, "status", "--porcelain", "--untracked-files=all"):
-            raise ValueError("checkout has uncommitted or untracked changes")
-        row["commit"] = git(root, "rev-parse", "HEAD")
-        row["fixtures"] = {p: blob_id(root / p) for p in fixtures}
-        if row["fixtures"] != fixtures:
-            raise ValueError("reviewed fixture drift")
+        pins = load_pins()
+        row["expected_commit"] = pins[name]
+        row.update(check_source(spec, checkout, pins))
         venv = envdir / name
         python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         if not python.is_file() or not (venv / "pyvenv.cfg").is_file():
@@ -161,10 +204,16 @@ def main():
     r.add_argument("--checkouts", required=True)
     r.add_argument("--envs", required=True)
     r.add_argument("--output", required=True)
+    pre = sub.add_parser("preflight")
+    pre.add_argument("--checkouts", required=True)
     v = sub.add_parser("verify")
     v.add_argument("output")
     args = p.parse_args()
     try:
+        if args.mode == "preflight":
+            report = preflight(args.checkouts)
+            print(json.dumps(report, indent=2))
+            return 0 if report["software_status"] == "source_matches" else 1
         if args.mode == "verify":
             verify(Path(args.output).resolve())
             print("Byte manifest consistent; scientific status unchanged.")
