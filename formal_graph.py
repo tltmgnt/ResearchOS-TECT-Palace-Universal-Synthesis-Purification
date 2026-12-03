@@ -18,7 +18,9 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.coveredZeroOnRows",
             "Palace.GraphContract.incidenceParity","Palace.GraphContract.paritySwapHead",
             "Palace.GraphContract.parityPromoteAt","Palace.GraphContract.cycleFromEndpoints",
-            "Palace.GraphContract.endpointsFromCycle"]
+            "Palace.GraphContract.endpointsFromCycle",
+            "Palace.GraphContract.edgeLabel","Palace.GraphContract.reachPreservesLabel",
+            "Palace.GraphContract.rootPath","Palace.GraphContract.componentPartition"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -206,6 +208,75 @@ def emit_endpoint_contract(name,case,data):
           "  exact Palace.GraphContract.cycleFromEndpoints "+prefix+"_edges "+prefix+"_order x cycle"]
     return "\n".join(body),order
 
+def connectivity_data(case):
+    n=len(case["vertices"]);edges=case["edges"];cert=case["certificate"]
+    metrics=witnesses.check_certificate(n,edges,cert)
+    palace.require(1<=n<=32 and len(edges)<=32,"connectivity proof scope exceeds bounds")
+    adj=witnesses.adjacency(n,edges,cert["forest"])
+    labels=[-1]*n
+    paths=[None]*n
+    for root in range(n):
+        if labels[root]!=-1:
+            continue
+        labels[root]=root;paths[root]=[root]
+        todo=[root]
+        while todo:
+            v=todo.pop()
+            for w,_ in adj[v]:
+                if labels[w]==-1:
+                    labels[w]=root;paths[w]=[w]+paths[v];todo.append(w)
+    palace.require(all(labels[a]==labels[b] for a,b in edges),"cross-component edge")
+    roots=sorted(set(labels))
+    palace.require(len(roots)==metrics["beta0"],"component count mismatch")
+    return {"labels":labels,"paths":paths,"roots":roots}
+
+def pair_member(edges,index):
+    term="(List.Mem.head "+pair_list(edges[index+1:])+")"
+    for a,b in reversed(edges[:index]):
+        term="(List.Mem.tail ("+str(a)+", "+str(b)+") "+term+")"
+    return term
+
+def emit_connectivity(name,case):
+    palace.require(name in NAMES,"unsupported projection name")
+    data=connectivity_data(case)
+    edges=case["edges"];n=len(case["vertices"])
+    prefix=name+"_components"
+    endpoint=name+"_trace_edges"
+    label=prefix+"_label"
+    vertices=prefix+"_vertices"
+    body=["def "+vertices+" : List Nat := "+nat_list(list(range(n))),
+          "def "+label+" : Nat → Nat"]
+    body.extend("  | "+str(v)+" => "+str(r) for v,r in enumerate(data["labels"]))
+    body.append("  | _ => "+str(n))
+    term="Palace.GraphContract.LabelEdges.nil"
+    for _ in edges:
+        term="(Palace.GraphContract.LabelEdges.cons rfl "+term+")"
+    body.extend(["theorem "+prefix+"_agreement : Palace.GraphContract.LabelEdges "+label+" "+endpoint+" :=",
+                 "  "+term])
+    terms=[]
+    for path in data["paths"]:
+        term="(Palace.GraphContract.Reach.refl "+str(path[-1])+")"
+        for a,b in reversed(list(zip(path,path[1:]))):
+            ordered=sorted([a,b])
+            i=edges.index(ordered)
+            mem="(show ("+str(ordered[0])+", "+str(ordered[1])+") ∈ "+endpoint+" from "+pair_member(edges,i)+")"
+            step="(Palace.GraphContract.Reach.edge "+mem+")"
+            if a>b:
+                step="(Palace.GraphContract.Reach.symm "+step+")"
+            term="(Palace.GraphContract.Reach.trans "+step+" "+term+")"
+        terms.append(term)
+    proof="Palace.GraphContract.RootPaths.nil"
+    for term in reversed(terms):
+        proof="(Palace.GraphContract.RootPaths.cons "+term+" "+proof+")"
+    body.extend(["theorem "+prefix+"_paths : Palace.GraphContract.RootPaths "+endpoint+" "+label+" "+vertices+" :=",
+                 "  "+proof,
+                 "theorem "+prefix+"_partition (a b : Nat) (ha : a ∈ "+vertices+") (hb : b ∈ "+vertices+") :",
+                 "    Palace.GraphContract.Reach "+endpoint+" a b ↔ "+label+" a = "+label+" b :=",
+                 "  Palace.GraphContract.componentPartition "+prefix+"_agreement "+prefix+"_paths a b ha hb",
+                 "theorem "+prefix+"_count :",
+                 "    (Palace.GraphContract.distinctLabels ("+vertices+".map "+label+")).length = "+str(len(data["roots"]))+" := rfl"])
+    return "\n".join(body),data
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -220,6 +291,9 @@ def source_for(snapshots):
         parts.append(trace)
         endpoint,order=emit_endpoint_contract(name,case,data)
         parts.append(endpoint)
+        connectivity,components=emit_connectivity(name,case)
+        parts.append(connectivity)
+        names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
         names.extend("Palace.FullProjection."+name+s for s in ("_trace_endpoint_rows","_trace_endpoint_covered_zero"))
         names.append("Palace.FullProjection."+name+"_trace_covered_zero")
         names.extend("Palace.FullProjection."+name+s for s in ("_reconstruction","_expansion"))
@@ -227,6 +301,8 @@ def source_for(snapshots):
                      "beta1":case["metrics"]["beta1"],
                      "witness_sha256":palace.digest(palace.encode(case)),
                      "schedule":data,
+                     "connectivity":components,
+                     "connectivity_sha256":palace.digest(palace.encode(components)),
                      "endpoint_order":order,
                      "endpoint_input_sha256":palace.digest(palace.encode({"edges":case["edges"],"order":order})),
                      "schedule_sha256":palace.digest(palace.encode(data))}
@@ -273,8 +349,11 @@ def build(snapshots,lean):
             "all_spanning_forests_admit_schedule_formally_proved":False,
             "python_implementation_formally_refined":False,
             "h0_kernel_certified":False,
+            "fixed_projection_connectivity_partition_kernel_checked":True,
+            "fixed_projection_distinct_label_count_kernel_checked":True,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
+                           "Connectivity proofs establish reachability equivalence and distinct label counts for encoded vertices; no formal homology quotient or rank theorem.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

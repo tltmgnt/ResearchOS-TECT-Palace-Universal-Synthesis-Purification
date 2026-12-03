@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),24)
+        self.assertEqual(len(names),32)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -97,6 +97,9 @@ class GraphContractTests(unittest.TestCase):
             parts.append(code)
             endpoint,order=formal.emit_endpoint_contract(name,case,data)
             parts.append(endpoint)
+            connectivity,components=formal.emit_connectivity(name,case)
+            parts.append(connectivity)
+            names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
             names.extend("Palace.FullProjection."+name+s for s in ("_trace_covered_zero","_trace_endpoint_rows","_trace_endpoint_covered_zero"))
         parts.append("end Palace.FullProjection")
         parts.extend("#print axioms "+n for n in names)
@@ -132,6 +135,31 @@ class GraphContractTests(unittest.TestCase):
             if not expected:
                 self.assertIn("error:",run.stdout+run.stderr)
 
+    def test_connectivity_disconnected_and_isolated(self):
+        edges=[[0,1],[1,2],[3,4]]
+        case={"vertices":list(range(6)),"edges":edges,
+              "certificate":witnesses.make_certificate(6,edges)}
+        data=formal.connectivity_data(case)
+        self.assertEqual(data["labels"],[0,0,0,3,3,5])
+        self.assertEqual(data["roots"],[0,3,5])
+        self.assertEqual(data["paths"][5],[5])
+        for v,path in enumerate(data["paths"]):
+            self.assertEqual(path[0],v)
+            self.assertEqual(path[-1],data["labels"][v])
+            self.assertTrue(all(sorted([a,b]) in edges for a,b in zip(path,path[1:])))
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_kernel_rejects_wrong_component_count(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        path=self.root/"CountControl.lean"
+        for count,expected in ((3,True),(2,False)):
+            path.write_text(contract+"\ntheorem countControl : (Palace.GraphContract.distinctLabels [0,0,3,3,5]).length = "+str(count)+" := rfl\n",encoding="utf-8")
+            run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                               capture_output=True,text=True,timeout=120)
+            self.assertEqual(run.returncode==0,expected,run.stdout+run.stderr)
+            if not expected:
+                self.assertIn("error:",run.stdout+run.stderr)
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -143,7 +171,9 @@ class GraphContractTests(unittest.TestCase):
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),24)
+        self.assertEqual(len(report["theorem_names"]),32)
+        self.assertTrue(report["fixed_projection_connectivity_partition_kernel_checked"])
+        self.assertTrue(report["fixed_projection_distinct_label_count_kernel_checked"])
         self.assertTrue(report["fixed_projection_endpoint_rows_kernel_checked"])
         self.assertTrue(report["endpoint_cycle_row_cycle_equivalence_kernel_checked"])
         self.assertTrue(report["fixed_projection_schedule_instances_kernel_checked"])
