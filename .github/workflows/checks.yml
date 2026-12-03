@@ -46,6 +46,19 @@ jobs:
       - run: python -m release_rehearsal verify --core .canonical-core --output runs/release
       - run: python -m remetheon_bridge run --bundle runs/demo --remetheon .remetheon-core --output runs/remetheon-preflight
       - run: python -m remetheon_bridge verify --bundle runs/demo --remetheon .remetheon-core --output runs/remetheon-preflight
+      - name: Persist and freshly replay mathematical evidence
+        run: |
+          RID=$(python -m proof_memory --db runs/math-memory.sqlite admit --bundle runs/demo --remetheon .remetheon-core)
+          python -m proof_memory --db runs/math-memory.sqlite candidates --bundle runs/demo
+          python -m proof_memory --db runs/math-memory.sqlite replay "$RID" --bundle runs/demo --remetheon .remetheon-core --output runs/math-memory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: palace-mathematical-memory-python-${{ matrix.python-version }}
+          path: |
+            runs/math-memory/
+            runs/math-memory.sqlite
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: palace-remetheon-preflight-python-${{ matrix.python-version }}
