@@ -30,7 +30,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),6)
+        self.assertEqual(len(names),10)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -51,6 +51,13 @@ class GraphContractTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 formal.parse_axioms(output,[name])
 
+    def test_schedule_contract_inventory(self):
+        code,names,_=formal.source_for(self.snapshots)
+        for name in ("parityZero","scheduleZero","forestZeroFromSchedule","reconstructFromSchedule"):
+            self.assertIn("Palace.GraphContract."+name,names)
+            self.assertIn(("theorem "+name).encode(),code)
+        self.assertIn(b"inductive Schedule",code)
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -62,7 +69,9 @@ class GraphContractTests(unittest.TestCase):
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),6)
+        self.assertEqual(len(report["theorem_names"]),10)
+        self.assertTrue(report["forest_zero_derived_from_elimination_schedule"])
+        self.assertFalse(report["all_spanning_forests_admit_schedule_formally_proved"])
         self.assertEqual(set(report["theorem_names"]),set(report["transitive_axioms"]))
         self.assertTrue(all(x==[] for x in report["transitive_axioms"].values()))
         self.assertFalse(report["general_graph_theorem_unconditional"])
