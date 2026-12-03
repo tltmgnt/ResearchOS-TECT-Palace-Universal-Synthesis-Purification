@@ -104,10 +104,13 @@ def run(output, core):
     (root / "release-manifest.json").write_bytes(palace.encode(inventory(root)))
     return report
 
-def verify(output, core):
+def verify(output, core, expected_manifest_sha256=None):
     root = Path(output)
     observed = inventory(root)
-    expected = palace.decode(palace.read(root / "release-manifest.json"))
+    manifest_bytes = palace.read(root / "release-manifest.json")
+    if expected_manifest_sha256 is not None:
+        palace.require(palace.digest(manifest_bytes) == expected_manifest_sha256, "external manifest digest mismatch")
+    expected = palace.decode(manifest_bytes)
     palace.require(expected == observed, "release manifest mismatch")
     top = {p.name for p in root.iterdir()}
     palace.require(top == {"demo", "tect", "export", "benchmark", "workbench.sqlite",
@@ -122,13 +125,15 @@ def main(argv=None):
     p.add_argument("mode", choices=("run", "verify"))
     p.add_argument("--core", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--expected-manifest-sha256")
     args = p.parse_args(argv)
     try:
         root = Path(args.output).resolve()
         core_root = Path(args.core).resolve()
         palace.require(not root.is_relative_to(core_root), "output cannot be inside canonical checkout")
         core = tect_bridge.load_core(core_root)
-        report = run(root, core) if args.mode == "run" else verify(root, core)
+        palace.require(args.mode == "verify" or args.expected_manifest_sha256 is None, "external digest is verification-only")
+        report = run(root, core) if args.mode == "run" else verify(root, core, args.expected_manifest_sha256)
         print(palace.encode(report).decode())
         return 0
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, subprocess.SubprocessError) as exc:
