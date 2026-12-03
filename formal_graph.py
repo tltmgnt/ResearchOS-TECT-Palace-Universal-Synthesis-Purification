@@ -730,7 +730,7 @@ def emit_fiber(name,case,rank):
     r=split["rank"];k=split["nullity"];m=len(case["edges"]);n=len(case["vertices"])
     ns="Palace.GraphContract."
     p=name+"_fiber";ki=name+"_ki";comp=name+"_composition"
-    decoder=ki+"_decode";apply=ns+"matrixApply ";enc=name+"_direct_encode_matrix"
+    decoder=ki+"_decode"
     domain=ns+"bitVectors "
     im="("+domain+str(r)+")";ker="("+domain+str(k)+")"
     limits=["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in"]
@@ -741,7 +741,8 @@ def emit_fiber(name,case,rank):
         "    (fun a => a.length = "+str(r)+") (fun b => b.length = "+str(k)+")",
         "    (fun x => x.length = "+str(m)+")",
         "    ("+ns+"bitVectorsExact "+str(r)+") ("+ns+"bitVectorsExact "+str(k)+")",
-        "  · exact "+ki+"_pair_unique",
+        "  · intro a b c d ha hc hb hd he",
+        "    exact "+ki+"_pair_unique a b c d ha hb hc hd he",
         "  · intro x",
         "    constructor",
         "    · exact "+ki+"_pair_exists x",
@@ -750,9 +751,12 @@ def emit_fiber(name,case,rank):
         "      exact (congrArg List.length he).symm.trans ("+comp+"_shapes (a ++ b)).2"]
     body+=limits+["theorem "+p+"_coordinate_count : "+p+"_coordinates.length =",
         "    "+name+"_card_image_list.length * "+name+"_card_kernel_list.length := by",
-        "  unfold "+p+"_coordinates",
-        "  rw ["+ns+"gridLength, "+ns+"bitVectorsCount, "+ns+"bitVectorsCount,",
-        "    "+name+"_card_image_count, "+name+"_card_kernel_count]"]
+        "  calc",
+        "    _ = "+im+".length * "+ker+".length := "+ns+"gridLength "+decoder+" "+im+" "+ker,
+        "    _ = 2^"+str(r)+" * 2^"+str(k)+" := by",
+        "      exact (congrArg (fun t => t * "+ker+".length) ("+ns+"bitVectorsCount "+str(r)+")).trans",
+        "        (congrArg (fun t => 2^"+str(r)+" * t) ("+ns+"bitVectorsCount "+str(k)+"))",
+        "    _ = _ := by rw ["+name+"_card_image_count, "+name+"_card_kernel_count]"]
     root=name+"_homology_roots";chord=name+"_homology_chords"
     vertices=name+"_components_vertices";edges=name+"_trace_edges"
     body+=limits+["theorem "+p+"_euler_balance : "+vertices+".length + "+chord+".length =",
