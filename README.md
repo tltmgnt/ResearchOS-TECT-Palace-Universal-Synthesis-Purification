@@ -100,3 +100,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Forest elimination contract
 
 [Phase XX](docs/FOREST_ELIMINATION.md) derives the forest-zero property from a finite elimination schedule, zero chord seeds, valid parity equations and coverage, and composes it with cycle reconstruction in RC4. The unconditional spanning-forest theorem and formal refinement of the Python graph implementation remain open.
+
+## Concrete schedule refinement
+
+[Phase XXI](docs/SCHEDULE_REFINEMENT.md) emits explicit Lean incidence-row membership, elimination steps and edge coverage witnesses for the fixed synthetic projections. RC5 retains schedule data and hashes and adds exhaustive small-graph software schedule evaluation. A general spanning-forest existence theorem and verified Python translation remain open.
