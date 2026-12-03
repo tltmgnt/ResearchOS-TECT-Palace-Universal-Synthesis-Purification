@@ -94,7 +94,7 @@ class ActualKernelTests(unittest.TestCase):
         base="import Init\nset_option warningAsError true\n"
         premise="(Bool.xor true true = false)"
         for result,expected in (("true = true",True),("true = false",False)):
-            source=base+"theorem control : "+premise+" → "+result+" := by decide\n"
+            source=base+"theorem PalacePhaseXVBooleanControl : "+premise+" → "+result+" := by decide\n"
             path=self.root/"Control.lean"
             path.write_text(source,encoding="utf-8")
             run=subprocess.run([self.lean,str(path)],cwd=self.root,capture_output=True,
