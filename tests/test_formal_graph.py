@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),166)
+        self.assertEqual(len(names),179)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -110,6 +110,8 @@ class GraphContractTests(unittest.TestCase):
             parts.append(formal.emit_kernel_image(name,case,rank_witness))
             card,_=formal.emit_cardinality(name,case,rank_witness)
             parts.append(card)
+            parts.append(formal.emit_fiber(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.FIBER_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.CARDINALITY_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.KERNEL_IMAGE_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.COMPOSITION_SUFFIXES)
@@ -472,6 +474,99 @@ theorem tenCountControl : (bitVectors 10).length = 1024 := bitVectorsCount 10
         names=["zeroListingControl","twoListingControl","twoExactControl","tenCountControl"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    def test_product_listing_on_small_graphs(self):
+        def apply(a,x):
+            return tuple(bool(sum(v and w for v,w in zip(row,x))%2) for row in a)
+        def vectors(n):
+            return [tuple(bool(mask & (1<<i)) for i in range(n)) for mask in range(1<<n)]
+        for edges in ([], [[0,1],[1,2]], [list(e) for e in combinations(range(4),2)]):
+            case={"vertices":list(range(4)),"edges":edges,
+                  "certificate":witnesses.make_certificate(4,edges)}
+            rank=formal.rank_data(case)
+            split=formal.direct_sum_data(case,rank)
+            r,k=split["rank"],split["nullity"]
+            listing=[apply(split["decode"],a+b) for a in vectors(r) for b in vectors(k)]
+            self.assertEqual(len(listing),len(set(listing)))
+            self.assertEqual(set(listing),set(vectors(len(edges))))
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_general_fiber_identity_and_count_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem boolImageControl : ExactListing [false,true]
+    (finiteImage (fun _ : Bool => True) (fun b => b)) := by
+  constructor
+  · intro y
+    constructor
+    · intro _h
+      exact ⟨y,True.intro,rfl⟩
+    · intro _h
+      cases y
+      · exact List.Mem.head [true]
+      · exact List.Mem.tail false (List.Mem.head [])
+  · apply DistinctList.cons
+    · intro h
+      cases h with
+      | tail _ hm => cases hm
+    · apply DistinctList.cons
+      · intro h
+        cases h
+      · exact DistinctList.nil
+theorem boolKernelControl : ExactListing [false]
+    (finiteKernel (fun _ : Bool => True) (fun b => b) false) := by
+  constructor
+  · intro y
+    constructor
+    · intro h
+      cases h with
+      | head => exact ⟨True.intro,rfl⟩
+      | tail _ hm => cases hm
+    · intro h
+      have hz : y = false := h.2
+      rw [hz]
+      exact List.Mem.head []
+  · apply DistinctList.cons
+    · intro h
+      cases h
+    · exact DistinctList.nil
+theorem fiberIdentityControl :
+    ExactListing (gridListing (fun y k => Bool.xor k y) [false,true] [false])
+      (fun _ => True) := by
+  apply fiberProductExact (fun _ : Bool => True) (fun b => b)
+    Bool.xor Bool.xor false (fun b => b) [false,true] [false]
+  · intro _ _ _ _
+    exact True.intro
+  · intro _ _ _ _
+    rfl
+  · intro x y
+    cases x <;> cases y <;> rfl
+  · exact xorLeftZero
+  · exact xorSelfZero
+  · intro y _h
+    exact ⟨True.intro,rfl⟩
+  · exact boolImageControl
+  · exact boolKernelControl
+theorem fiberCountControl :
+    (gridListing (fun y k => Bool.xor k y) [false,true] [false]).length = 2 :=
+  fiberProductCount Bool.xor (fun b => b) [false,true] [false]
+theorem eulerBalanceControl : 6+3 = 8+1 :=
+  eulerCountBalance 6 8 5 1 3 rfl rfl
+#print axioms boolImageControl
+#print axioms boolKernelControl
+#print axioms fiberIdentityControl
+#print axioms fiberCountControl
+#print axioms eulerBalanceControl
+"""
+        path=self.root/"FiberControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["boolImageControl","boolKernelControl","fiberIdentityControl",
+               "fiberCountControl","eulerBalanceControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -483,7 +578,10 @@ theorem tenCountControl : (bitVectors 10).length = 1024 := bitVectorsCount 10
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),166)
+        self.assertEqual(len(report["theorem_names"]),179)
+        self.assertTrue(report["conditional_additive_fiber_exact_listing_kernel_checked"])
+        self.assertTrue(report["fixed_projection_coordinate_product_listing_kernel_checked"])
+        self.assertTrue(report["conditional_euler_count_balance_kernel_checked"])
         self.assertTrue(report["finite_boolean_vector_exact_listing_kernel_checked"])
         self.assertTrue(report["fixed_projection_kernel_image_exact_listings_kernel_checked"])
         self.assertTrue(report["fixed_projection_cardinality_product_kernel_checked"])
