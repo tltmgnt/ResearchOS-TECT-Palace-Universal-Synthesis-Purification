@@ -260,6 +260,7 @@ def emit_connectivity(name,case):
     for _ in edges:
         term="(Palace.GraphContract.LabelEdges.cons rfl "+term+")"
     body.extend(["set_option maxHeartbeats 8000000 in",
+                         "set_option maxRecDepth 4096 in",
                      "theorem "+prefix+"_agreement : Palace.GraphContract.LabelEdges "+label+" "+endpoint+" :=",
                  "  "+term])
     terms=[]
@@ -434,6 +435,7 @@ def emit_linear(name,case,data):
         for i in range(width):
             vec="("+ns+"basisVector "+str(width)+" "+str(i)+")"
             body.extend(["set_option maxHeartbeats 8000000 in",
+                         "set_option maxRecDepth 4096 in",
                          "theorem "+prefix+"_basis_"+str(i)+" : "+fn+" "+vec+" = "+gn+" "+vec+" := rfl"])
         term=ns+"BasisAgreement.nil"
         for i in reversed(range(width)):
@@ -441,6 +443,7 @@ def emit_linear(name,case,data):
         body.extend(["theorem "+prefix+"_agreement : "+ns+"BasisAgreement "+str(width)+" "+fn+" "+gn+" "+indices+" :=",
                      "  "+term,
                      "set_option maxHeartbeats 8000000 in",
+                         "set_option maxRecDepth 4096 in",
                      "theorem "+prefix+"_on_words (word : List Nat)",
                      "    (inside : ∀ i, i ∈ word → i ∈ ("+indices+" : List Nat)) :",
                      "    "+fn+" ("+ns+"wordVector "+str(width)+" word) =",
