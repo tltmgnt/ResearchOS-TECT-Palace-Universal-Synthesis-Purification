@@ -1,6 +1,6 @@
 # Phase XXVII — Constructive finite-vector completeness
 
-Phase XXVI revision 36f05529515e7f58564cc5ff17251c6bf16de67f passed its source, offline and integration checks but failed actual Lean CI (47222944415). The empty-vector dotAdd branch was corrected by splitting the second operand. At revision 0b3f9bc78407204ec97055a8d5911876884e6378, the small kernel fixtures passed but the full-projection check still failed (47223700564); its truncated diagnostic ended with an unknown full_graph_linear_right_on_words constant. A further correction 56134221f42fde9a54fd180a495b55c7c33530d6 retains initial error diagnostics and increases the bounded local elaboration heartbeat limit for the generated split-map proofs. Both corrections are incorporated in this candidate. Full corrected RC10 execution is not yet confirmed. The zero-transitive-axiom requirement is unchanged.
+Phase XXVI revision 36f05529515e7f58564cc5ff17251c6bf16de67f passed its source, offline and integration checks but failed actual Lean CI (47222944415). The empty-vector dotAdd branch was corrected by splitting the second operand. At revision 0b3f9bc78407204ec97055a8d5911876884e6378, the small kernel fixtures passed but the full-projection check still failed (47223700564); its truncated diagnostic ended with an unknown full_graph_linear_right_on_words constant. A further correction 56134221f42fde9a54fd180a495b55c7c33530d6 retains initial error diagnostics and increases the bounded local elaboration heartbeat limit for the generated split-map proofs. Run 47223954547 then identified the actual remaining error as Lean's maximum recursion depth. The predecessor correction 45aa244d5a59130ccd7249dbabefab3b9538f1c6 and the RC11 branch now set a bounded local maxRecDepth of 4096 for the generated split-map proofs. All corrections are incorporated in this candidate. Full corrected RC10 execution is not yet confirmed. The zero-transitive-axiom requirement is unchanged.
 
 ## Constructive representation
 
@@ -25,6 +25,6 @@ A new actual-kernel control checks empty, sparse and dense vector encodings and 
     python -m formal_graph run --bundle runs/demo --lean /path/to/lean --output runs/formal
     python -m formal_graph verify --bundle runs/demo --lean /path/to/lean --output runs/formal
 
-RC11 requires actual Lean 4.14.0 replay and zero transitive axioms. The increased local heartbeat budget is finite; subprocess timeouts and graph size bounds remain unchanged. No current-head result may be credited before real CI succeeds. The tests are developer-authored, not independent external evaluation.
+RC11 requires actual Lean 4.14.0 replay and zero transitive axioms. The increased local heartbeat budget and recursion depth are finite; subprocess timeouts and graph size bounds remain unchanged. No current-head result may be credited before real CI succeeds. The tests are developer-authored, not independent external evaluation.
 
 Release disposition HOLD; scientific status UNASSURED; authorization NONE. Independent review, toolchain provenance, general homology dimension theory, verified Python refinement and physical scientific evidence remain outstanding.
