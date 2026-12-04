@@ -9,6 +9,7 @@ import tempfile
 import evidence_topology as topology
 import graph_witnesses as witnesses
 import matrix_certificates
+import chain_certificates
 import palace
 
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
@@ -115,7 +116,17 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.certifiedCompositionAction",
             "Palace.GraphContract.certifiedInverseAction",
             "Palace.GraphContract.certifiedSplitCoordinates",
-            "Palace.GraphContract.certifiedImageInjective"]
+            "Palace.GraphContract.certifiedImageInjective",
+            "Palace.GraphContract.certifiedRowKernel",
+            "Palace.GraphContract.matrixXorAction",
+            "Palace.GraphContract.zeroRowsAction",
+            "Palace.GraphContract.certifiedZeroComposition",
+            "Palace.GraphContract.xorVectorZeroRightFixed",
+            "Palace.GraphContract.xorVectorEqZeroFixed",
+            "Palace.GraphContract.certifiedCycleDecomposition",
+            "Palace.GraphContract.certifiedZeroClass",
+            "Palace.GraphContract.certifiedHomologyClass",
+            "Palace.GraphContract.certifiedHomologyRepresentative"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -1004,6 +1015,57 @@ def emit_efficient_certificate(name,case,rank):
         "  "+ns+"certifiedImageInjective "+str(r)+" "+b+" "+l+" "+p+"_left v z hv hz h"])
     return "\n".join(body),data
 
+CHAIN_SUFFIXES=("_boundary_square","_cycle_lift","_kills_boundary","_coordinate_section",
+    "_split","_row_forward","_row_back","_row_kernel","_boundary_action","_class_equivalence","_representative")
+
+def emit_chain_fixture(name,a,m,d,p):
+    palace.require(name in ("unfilled_triangle","filled_triangle","empty_pair"),"unknown chain fixture")
+    data=chain_certificates.build(a,m,d,p)
+    n=len(a);h=data["betti"];prefix="chain_"+name;ns="Palace.GraphContract."
+    body=[]
+    values={"a":a,"d":d,"j":data["representatives"],"q":data["quotient_coordinates"],
+            "l":data["boundary_lift"],"g":data["noncycle_lift"],
+            "r":data["row_trace"]["reduced"],"t":data["row_trace"]["transform"],
+            "v":data["row_trace"]["inverse"]}
+    for key,value in values.items():
+        body.append("def "+prefix+"_"+key+" : List (List Bool) := "+bool_matrix(value))
+    a,d,j,q,l,g,r,t,v=(prefix+"_"+key for key in values)
+    comp=ns+"composeRows ";ident=ns+"recursiveIdentity ";app=ns+"matrixApply "
+    def zero(n,w):
+        return "List.replicate "+str(n)+" (List.replicate "+str(w)+" false)"
+    def veczero(n):
+        return "List.replicate "+str(n)+" false"
+    def product(w,x,y):
+        return comp+str(w)+" "+x+" "+y
+    for suffix,statement in (
+        ("boundary_square",product(p,a,d)+" = "+zero(n,p)),
+        ("cycle_lift",product(h,a,j)+" = "+zero(n,h)),
+        ("kills_boundary",product(p,q,d)+" = "+zero(h,p)),
+        ("coordinate_section",product(h,q,j)+" = "+ident+str(h)),
+        ("split",ns+"matrixXor ("+ns+"matrixXor ("+product(m,d,l)+") ("+product(m,j,q)+")) ("+product(m,g,a)+") = "+ident+str(m)),
+        ("row_forward",product(m,t,a)+" = "+r),
+        ("row_back",product(n,v,t)+" = "+ident+str(n))):
+        body.append("theorem "+prefix+"_"+suffix+" : "+statement+" := rfl")
+    body.extend(["theorem "+prefix+"_row_kernel (x : List Bool) :",
+        "    "+app+a+" x = "+veczero(n)+" ↔ "+app+r+" x = "+veczero(n)+" :=",
+        "  "+ns+"certifiedRowKernel "+str(m)+" "+str(n)+" "+a+" "+t+" "+v+" "+r,
+        "    rfl rfl rfl "+prefix+"_row_forward "+prefix+"_row_back x",
+        "theorem "+prefix+"_boundary_action (x : List Bool) :",
+        "    "+app+a+" ("+app+d+" x) = "+veczero(n)+" :=",
+        "  "+ns+"certifiedZeroComposition "+str(p)+" "+a+" "+d+" "+prefix+"_boundary_square x",
+        "theorem "+prefix+"_class_equivalence (x y : List Bool)",
+        "    (hx : x.length = "+str(m)+") (hy : y.length = "+str(m)+")",
+        "    (cx : "+app+a+" x = "+veczero(n)+") (cy : "+app+a+" y = "+veczero(n)+") :",
+        "    "+app+q+" x = "+app+q+" y ↔",
+        "      ∃ z : List Bool, z.length = "+str(p)+" ∧ "+app+d+" z = "+ns+"xorVector x y :=",
+        "  "+ns+"certifiedHomologyClass "+str(m)+" "+str(p)+" "+a+" "+d+" "+j+" "+q+" "+l+" "+g,
+        "    rfl rfl rfl rfl "+prefix+"_split "+prefix+"_kills_boundary x y hx hy cx cy",
+        "theorem "+prefix+"_representative (x : List Bool) (hx : x.length = "+str(h)+") :",
+        "    "+app+a+" ("+app+j+" x) = "+veczero(n)+" ∧ "+app+q+" ("+app+j+" x) = x :=",
+        "  "+ns+"certifiedHomologyRepresentative "+str(h)+" "+a+" "+j+" "+q,
+        "    "+prefix+"_cycle_lift "+prefix+"_coordinate_section x hx"])
+    return "\n".join(body),data
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -1079,12 +1141,19 @@ def source_for(snapshots):
                      "endpoint_order":order,
                      "endpoint_input_sha256":palace.digest(palace.encode({"edges":case["edges"],"order":order})),
                      "schedule_sha256":palace.digest(palace.encode(data))}
+    chain_cases={}
+    for name,a,m,d,p in chain_certificates.fixtures():
+        code,data=emit_chain_fixture(name,a,m,d,p)
+        parts.append(code)
+        names.extend("Palace.FullProjection.chain_"+name+s for s in CHAIN_SUFFIXES)
+        chain_cases[name]={"a":a,"input_width":m,"d":d,"next_width":p,"certificate":data,
+                           "certificate_sha256":palace.digest(palace.encode(data))}
     parts.append("end Palace.FullProjection")
     parts.extend("#print axioms "+n for n in names if n not in ABSTRACT)
     code=("\n".join(parts)+"\n").encode()
     palace.require(len(code)<=500000,"generated source too large")
     return code,names,{"graph_witnesses_sha256":palace.digest(raw),"cases":cases,
-                      "abstract_contract_sha256":palace.digest(contract.encode())}
+                      "abstract_contract_sha256":palace.digest(contract.encode()),"chain_cases":chain_cases}
 
 def parse_axioms(output,names):
     result={}
@@ -1161,6 +1230,10 @@ def build(snapshots,lean):
             "conditional_split_certificate_action_kernel_checked":True,
             "fixed_projection_efficient_split_certificate_kernel_checked":True,
             "efficient_elimination_algorithm_formally_refined":False,
+            "conditional_row_kernel_equivalence_kernel_checked":True,
+            "conditional_chain_class_coordinate_contract_kernel_checked":True,
+            "fixed_chain_pair_certificates_kernel_checked":True,
+            "general_chain_complex_homology_kernel_checked":False,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,

@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),274)
+        self.assertEqual(len(names),317)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -891,7 +891,13 @@ theorem noninjectiveMatrixBasisControl :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),274)
+        self.assertEqual(len(report["theorem_names"]),317)
+        self.assertTrue(report["conditional_row_kernel_equivalence_kernel_checked"])
+        self.assertTrue(report["conditional_chain_class_coordinate_contract_kernel_checked"])
+        self.assertTrue(report["fixed_chain_pair_certificates_kernel_checked"])
+        self.assertFalse(report["general_chain_complex_homology_kernel_checked"])
+        self.assertEqual(report["chain_cases"]["unfilled_triangle"]["certificate"]["betti"],1)
+        self.assertEqual(report["chain_cases"]["filled_triangle"]["certificate"]["betti"],0)
         self.assertTrue(report["conditional_split_certificate_action_kernel_checked"])
         self.assertTrue(report["fixed_projection_efficient_split_certificate_kernel_checked"])
         self.assertFalse(report["efficient_elimination_algorithm_formally_refined"])

@@ -2344,6 +2344,155 @@ theorem certifiedImageInjective (r : Nat) (b l : List (List Bool))
   inverseOnLengthInjective r (matrixApply b) (matrixApply l)
     (certifiedInverseAction r l b left) v z hv hz h
 
+
+-- Row equivalence: supplied inverse row transformations preserve zero sets.
+theorem certifiedRowKernel (m n : Nat) (a p inv r : List (List Bool))
+    (ha : a.length = n) (hi : inv.length = n)
+    (hp : p.length = n) (forward : composeRows m p a = r)
+    (back : composeRows n inv p = recursiveIdentity n) (x : List Bool) :
+    matrixApply a x = List.replicate n false ↔ matrixApply r x = List.replicate n false := by
+  have action := certifiedCompositionAction m p a r forward x
+  constructor
+  · intro h
+    exact action.symm.trans ((congrArg (matrixApply p) h).trans
+      ((matrixApplyZero p n).trans (congrArg (fun w => List.replicate w false) hp)))
+  · intro h
+    have hx : (matrixApply a x).length = n := (matrixApplyLength a x).trans ha
+    have recover := certifiedInverseAction n inv p back (matrixApply a x) hx
+    exact recover.symm.trans ((congrArg (matrixApply inv) (action.trans h)).trans
+      ((matrixApplyZero inv n).trans (congrArg (fun w => List.replicate w false) hi)))
+
+def matrixXor : List (List Bool) → List (List Bool) → List (List Bool)
+  | [], b => b
+  | a, [] => a
+  | x :: xs, y :: ys => xorVector x y :: matrixXor xs ys
+
+theorem matrixXorAction (a b : List (List Bool)) (x : List Bool) :
+    matrixApply (matrixXor a b) x = xorVector (matrixApply a x) (matrixApply b x) := by
+  induction a generalizing b with
+  | nil => cases b <;> rfl
+  | cons row rest ih =>
+    cases b with
+    | nil => rfl
+    | cons q tail =>
+      change dot (xorVector row q) x :: matrixApply (matrixXor rest tail) x =
+        Bool.xor (dot row x) (dot q x) :: xorVector (matrixApply rest x) (matrixApply tail x)
+      rw [dotAddLeft, ih tail]
+
+theorem zeroRowsAction (n w : Nat) (x : List Bool) :
+    matrixApply (List.replicate n (List.replicate w false)) x = List.replicate n false := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    change dot (List.replicate w false) x ::
+      matrixApply (List.replicate n (List.replicate w false)) x =
+      false :: List.replicate n false
+    rw [dotZeroLeft, ih]
+
+theorem certifiedZeroComposition (w : Nat) (a b : List (List Bool))
+    (h : composeRows w a b = List.replicate a.length (List.replicate w false))
+    (x : List Bool) : matrixApply a (matrixApply b x) = List.replicate a.length false :=
+  (certifiedCompositionAction w a b _ h x).trans (zeroRowsAction a.length w x)
+
+theorem xorVectorZeroRightFixed (x : List Bool) :
+    xorVector x (List.replicate x.length false) = x := by
+  exact (xorVectorCommFixed x _ (zeroVectorLength x.length).symm).trans (zeroVectorLeft x)
+
+theorem xorVectorEqZeroFixed (x y : List Bool) (h : x.length = y.length) :
+    xorVector x y = List.replicate y.length false ↔ x = y := by
+  constructor
+  · intro hz
+    exact (xorVectorCancel x y h).symm.trans
+      ((congrArg (fun z => xorVector z y) hz).trans (zeroVectorLeft y))
+  · intro he
+    cases he
+    exact xorVectorSelf x
+
+-- A chain pair is encoded by rectangular boundary matrices and polynomial-size
+-- witnesses. The theorems below are conditional on these exact identities.
+theorem certifiedCycleDecomposition (m : Nat) (a d j q l g : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (x : List Bool) (hx : x.length = m)
+    (cycle : matrixApply a x = List.replicate a.length false) :
+    xorVector (matrixApply d (matrixApply l x)) (matrixApply j (matrixApply q x)) = x := by
+  have hs := congrArg (fun mat => matrixApply mat x) split
+  change matrixApply (matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+    (composeRows m g a)) x = matrixApply (recursiveIdentity m) x at hs
+  rw [matrixXorAction, matrixXorAction, composeRowsAction, composeRowsAction, composeRowsAction] at hs
+  have hz : matrixApply g (matrixApply a x) = List.replicate m false :=
+    (congrArg (matrixApply g) cycle).trans ((matrixApplyZero g a.length).trans
+      (congrArg (fun n => List.replicate n false) hg))
+  rw [hz] at hs
+  have hleft : (matrixApply d (matrixApply l x)).length = m :=
+    (matrixApplyLength d _).trans hd
+  have hright : (matrixApply j (matrixApply q x)).length = m :=
+    (matrixApplyLength j _).trans hj
+  have hsum : (xorVector (matrixApply d (matrixApply l x))
+    (matrixApply j (matrixApply q x))).length = m :=
+    (xorVectorLength _ _ (hleft.trans hright.symm)).trans hleft
+  have hzero := xorVectorZeroRightFixed
+    (xorVector (matrixApply d (matrixApply l x)) (matrixApply j (matrixApply q x)))
+  rw [hsum] at hzero
+  have hi := recursiveIdentityAction x
+  rw [hx] at hi
+  exact hzero.symm.trans (hs.trans hi)
+
+theorem certifiedZeroClass (m p : Nat) (a d j q l g : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (hl : l.length = p)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (kills : composeRows p q d = List.replicate q.length (List.replicate p false))
+    (x : List Bool) (hx : x.length = m)
+    (cycle : matrixApply a x = List.replicate a.length false) :
+    matrixApply q x = List.replicate q.length false ↔
+      ∃ v : List Bool, v.length = p ∧ matrixApply d v = x := by
+  constructor
+  · intro h
+    have dec := certifiedCycleDecomposition m a d j q l g hd hj hg split x hx cycle
+    rw [h, matrixApplyZero, hj] at dec
+    have hz := xorVectorZeroRightFixed (matrixApply d (matrixApply l x))
+    have hlen : (matrixApply d (matrixApply l x)).length = m :=
+      (matrixApplyLength d _).trans hd
+    rw [hlen] at hz
+    exact ⟨matrixApply l x,(matrixApplyLength l x).trans hl,hz.symm.trans dec⟩
+  · intro h
+    obtain ⟨v,_hv,he⟩ := h
+    exact (congrArg (matrixApply q) he).symm.trans (certifiedZeroComposition p q d kills v)
+
+theorem certifiedHomologyClass (m p : Nat) (a d j q l g : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (hl : l.length = p)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (kills : composeRows p q d = List.replicate q.length (List.replicate p false))
+    (x y : List Bool) (hx : x.length = m) (hy : y.length = m)
+    (cx : matrixApply a x = List.replicate a.length false)
+    (cy : matrixApply a y = List.replicate a.length false) :
+    matrixApply q x = matrixApply q y ↔
+      ∃ v : List Bool, v.length = p ∧ matrixApply d v = xorVector x y := by
+  have shape : (xorVector x y).length = m := (xorVectorLength x y (hx.trans hy.symm)).trans hx
+  have cycle : matrixApply a (xorVector x y) = List.replicate a.length false := by
+    rw [matrixApplyAdd, cx, cy, xorVectorSelf, zeroVectorLength]
+  have hc := certifiedZeroClass m p a d j q l g hd hj hg hl split kills
+    (xorVector x y) shape cycle
+  have hqx := matrixApplyLength q x
+  have hqy := matrixApplyLength q y
+  have he := xorVectorEqZeroFixed (matrixApply q x) (matrixApply q y) (hqx.trans hqy.symm)
+  rw [hqy] at he
+  rw [matrixApplyAdd] at hc
+  exact ⟨fun h => hc.1 (he.2 h),fun h => he.1 (hc.2 h)⟩
+
+theorem certifiedHomologyRepresentative (h : Nat) (a j q : List (List Bool))
+    (cycle : composeRows h a j = List.replicate a.length (List.replicate h false))
+    (coords : composeRows h q j = recursiveIdentity h)
+    (v : List Bool) (hv : v.length = h) :
+    matrixApply a (matrixApply j v) = List.replicate a.length false ∧
+    matrixApply q (matrixApply j v) = v :=
+  ⟨certifiedZeroComposition h a j cycle v,certifiedInverseAction h q j coords v hv⟩
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2499,3 +2648,14 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.certifiedInverseAction
 #print axioms Palace.GraphContract.certifiedSplitCoordinates
 #print axioms Palace.GraphContract.certifiedImageInjective
+
+#print axioms Palace.GraphContract.certifiedRowKernel
+#print axioms Palace.GraphContract.matrixXorAction
+#print axioms Palace.GraphContract.zeroRowsAction
+#print axioms Palace.GraphContract.certifiedZeroComposition
+#print axioms Palace.GraphContract.xorVectorZeroRightFixed
+#print axioms Palace.GraphContract.xorVectorEqZeroFixed
+#print axioms Palace.GraphContract.certifiedCycleDecomposition
+#print axioms Palace.GraphContract.certifiedZeroClass
+#print axioms Palace.GraphContract.certifiedHomologyClass
+#print axioms Palace.GraphContract.certifiedHomologyRepresentative

@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.22"
+VERSION = "0.2.0-rc.23"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -78,6 +78,7 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                           "general_boolean_matrix_cardinality_product":"kernel_replayed",
                           "general_boolean_matrix_basis_existence":"kernel_replayed",
                           "fixed_projection_efficient_split_certificate":"kernel_replayed",
+                          "fixed_chain_pair_certificates":"kernel_replayed",
                           "scoped_kernel_memory":"fresh_kernel_replay_matched",
                           "software_advisory":"replayed",
                           "upstream_federation":"not_executed_in_this_rehearsal"},
@@ -133,6 +134,10 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "conditional_split_certificate_action_kernel_checked":formal_report["conditional_split_certificate_action_kernel_checked"],
                             "fixed_projection_efficient_split_certificate_kernel_checked":formal_report["fixed_projection_efficient_split_certificate_kernel_checked"],
                             "efficient_elimination_algorithm_formally_refined":False,
+                            "conditional_row_kernel_equivalence_kernel_checked":formal_report["conditional_row_kernel_equivalence_kernel_checked"],
+                            "conditional_chain_class_coordinate_contract_kernel_checked":formal_report["conditional_chain_class_coordinate_contract_kernel_checked"],
+                            "fixed_chain_pair_certificates_kernel_checked":formal_report["fixed_chain_pair_certificates_kernel_checked"],
+                            "general_chain_complex_homology_kernel_checked":False,
                             "general_row_composition_action_kernel_checked":formal_report["general_row_composition_action_kernel_checked"],
                             "fixed_projection_coordinate_action_isomorphism_kernel_checked":formal_report["fixed_projection_coordinate_action_isomorphism_kernel_checked"],
                             "fixed_projection_boundary_block_action_kernel_checked":formal_report["fixed_projection_boundary_block_action_kernel_checked"],
