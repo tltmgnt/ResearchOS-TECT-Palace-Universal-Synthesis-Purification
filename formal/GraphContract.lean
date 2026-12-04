@@ -2165,6 +2165,166 @@ theorem fixedSpanClosed (n : Nat) (bs : List (List Bool))
         exact appendMemberLeft _ _ _ (ih rl a b ha hb)
 
 
+theorem fixedBasisExtendDistinct (n : Nat) (bs : List (List Bool)) (v : List Bool)
+    (lengths : ∀ x, x ∈ bs → x.length = n) (vl : v.length = n)
+    (old : DistinctList (basisValues xorVector (List.replicate n false) bs))
+    (fresh : v ∈ basisValues xorVector (List.replicate n false) bs → False) :
+    DistinctList (basisValues xorVector (List.replicate n false) (v :: bs)) := by
+  let xs := basisValues xorVector (List.replicate n false) bs
+  have sl : ∀ x, x ∈ xs → x.length = n := fixedSpanLength n bs lengths
+  change DistinctList (xs ++ xs.map (fun t => xorVector t v))
+  apply appendDistinct old
+  · exact mapDistinct (fun t => xorVector t v) old (fun a b ha hb h =>
+      (fixedXorCancel a v ((sl a ha).trans vl.symm)).symm.trans
+        ((congrArg (fun t => xorVector t v) h).trans
+          (fixedXorCancel b v ((sl b hb).trans vl.symm))))
+  · intro z hz ht
+    obtain ⟨x,hx,he⟩ := mapPreimage (fun t => xorVector t v) xs z ht
+    have hv : xorVector z x = v := by
+      calc
+        _ = xorVector (xorVector x v) x := congrArg (fun t => xorVector t x) he.symm
+        _ = xorVector (xorVector v x) x := congrArg (fun t => xorVector t x) (vectorXorComm x v)
+        _ = v := fixedXorCancel v x (vl.trans (sl x hx).symm)
+    have hm := fixedSpanClosed n bs lengths z x hz hx
+    exact fresh (hv ▸ hm)
+
+theorem fixedGreedyGenerators (n : Nat) (todo : List (List Bool))
+    (inside : ∀ a, a ∈ todo → a.length = n) :
+    ∀ a, a ∈ greedyBasis vectorEquality xorVector (List.replicate n false) todo →
+      a.length = n := by
+  induction todo with
+  | nil =>
+    intro a ha
+    cases ha
+  | cons v rest ih =>
+    intro a ha
+    let bs := greedyBasis vectorEquality xorVector (List.replicate n false) rest
+    have rl := fun b hb => inside b (List.Mem.tail v hb)
+    change a ∈ (match memberDecision vectorEquality v (basisValues xorVector (List.replicate n false) bs) with
+      | isTrue _ => bs
+      | isFalse _ => v :: bs) at ha
+    cases memberDecision vectorEquality v (basisValues xorVector (List.replicate n false) bs) with
+    | isTrue _ => exact ih rl a ha
+    | isFalse _ =>
+      cases ha with
+      | head => exact inside v (List.Mem.head rest)
+      | tail _ hm => exact ih rl a hm
+
+theorem fixedGreedyCover (n : Nat) (p : List Bool → Prop)
+    (pzero : p (List.replicate n false))
+    (closed : ∀ a b, p a → p b → p (xorVector a b))
+    (lengths : ∀ a, p a → a.length = n)
+    (todo : List (List Bool)) (inside : ∀ a, a ∈ todo → p a) :
+    DistinctList (basisValues xorVector (List.replicate n false)
+      (greedyBasis vectorEquality xorVector (List.replicate n false) todo)) ∧
+    (∀ a, a ∈ basisValues xorVector (List.replicate n false)
+      (greedyBasis vectorEquality xorVector (List.replicate n false) todo) → p a) ∧
+    (∀ a, a ∈ todo → a ∈ basisValues xorVector (List.replicate n false)
+      (greedyBasis vectorEquality xorVector (List.replicate n false) todo)) := by
+  induction todo with
+  | nil =>
+    refine ⟨DistinctList.cons ?_ DistinctList.nil, ?_, ?_⟩
+    · intro h
+      cases h
+    · intro a ha
+      cases ha with
+      | head => exact pzero
+      | tail _ hm => cases hm
+    · intro a ha
+      cases ha
+  | cons v rest ih =>
+    have ri := fun a ha => inside a (List.Mem.tail v ha)
+    obtain ⟨hd,hp,hcover⟩ := ih ri
+    let bs := greedyBasis vectorEquality xorVector (List.replicate n false) rest
+    let z := List.replicate n false
+    have gl : ∀ a, a ∈ bs → a.length = n :=
+      fixedGreedyGenerators n rest (fun a ha => lengths a (ri a ha))
+    have vp := inside v (List.Mem.head rest)
+    change DistinctList (basisValues xorVector z bs) at hd
+    change (∀ a, a ∈ basisValues xorVector z bs → p a) at hp
+    change (∀ a, a ∈ rest → a ∈ basisValues xorVector z bs) at hcover
+    unfold greedyBasis
+    change DistinctList (basisValues xorVector z (match memberDecision vectorEquality v (basisValues xorVector z bs) with
+      | isTrue _ => bs | isFalse _ => v :: bs)) ∧ _
+    cases memberDecision vectorEquality v (basisValues xorVector z bs) with
+    | isTrue hv =>
+      refine ⟨hd,hp,?_⟩
+      intro a ha
+      cases ha with
+      | head => exact hv
+      | tail _ hm => exact hcover a hm
+    | isFalse hv =>
+      refine ⟨fixedBasisExtendDistinct n bs v gl (lengths v vp) hd hv,?_,?_⟩
+      · intro a ha
+        change a ∈ basisValues xorVector z bs ++
+          (basisValues xorVector z bs).map (fun t => xorVector t v) at ha
+        cases appendMemberCases _ _ a ha with
+        | inl hm => exact hp a hm
+        | inr hm =>
+          obtain ⟨x,hx,he⟩ := mapPreimage (fun t => xorVector t v) _ a hm
+          exact he ▸ closed x v (hp x hx) vp
+      · intro a ha
+        cases ha with
+        | head =>
+          have hm := mappedMember (fun t => xorVector t v) (basisValuesZero xorVector z bs)
+          change xorVector (List.replicate n false) v ∈ (basisValues xorVector z bs).map (fun t => xorVector t v) at hm
+          have zv : xorVector (List.replicate n false) v = v := by
+            calc
+              _ = xorVector (List.replicate v.length false) v := congrArg (fun k => xorVector (List.replicate k false) v) (lengths v vp).symm
+              _ = v := zeroVectorLeft v
+          rw [zv] at hm
+          exact appendMemberRight _ _ _ hm
+        | tail _ hm => exact appendMemberLeft _ _ _ (hcover a hm)
+
+theorem fixedGreedyExact (n : Nat) (p : List Bool → Prop)
+    (pzero : p (List.replicate n false))
+    (closed : ∀ a b, p a → p b → p (xorVector a b))
+    (lengths : ∀ a, p a → a.length = n)
+    (xs : List (List Bool)) (listing : ExactListing xs p) :
+    ExactListing (basisValues xorVector (List.replicate n false)
+      (greedyBasis vectorEquality xorVector (List.replicate n false) xs)) p := by
+  obtain ⟨hd,hp,hcover⟩ := fixedGreedyCover n p pzero closed lengths xs
+    (fun a ha => (listing.member a).1 ha)
+  exact ⟨fun a => ⟨hp a,fun ha => hcover a ((listing.member a).2 ha)⟩,hd⟩
+
+theorem matrixApplyZero (a : List (List Bool)) (m : Nat) :
+    matrixApply a (List.replicate m false) = List.replicate a.length false := by
+  have h := matrixApplyAdd a (List.replicate m false) (List.replicate m false)
+  have hz : xorVector (List.replicate m false) (List.replicate m false) = List.replicate m false := by
+    rw [fixedXorSelf, List.length_replicate]
+  rw [hz, fixedXorSelf, matrixApplyLength] at h
+  exact h
+
+theorem matrixImageBasisExact (m : Nat) (a : List (List Bool)) :
+    ExactListing (basisValues xorVector (List.replicate a.length false) (matrixImageBasis m a))
+      (finiteImage (fun x => x.length = m) (matrixApply a)) := by
+  apply fixedGreedyExact a.length (finiteImage (fun x => x.length = m) (matrixApply a))
+  · exact ⟨List.replicate m false,List.length_replicate,matrixApplyZero a m⟩
+  · intro y z hy hz
+    obtain ⟨x,hx,ex⟩ := hy
+    obtain ⟨w,hw,ew⟩ := hz
+    refine ⟨xorVector x w,(fixedXorLength x w (hx.trans hw.symm)).trans hx,?_⟩
+    rw [matrixApplyAdd, ex, ew]
+  · intro y hy
+    obtain ⟨x,_hx,he⟩ := hy
+    exact he ▸ matrixApplyLength a x
+  · exact matrixImageListingExact m a
+
+theorem matrixKernelBasisExact (m : Nat) (a : List (List Bool)) :
+    ExactListing (basisValues xorVector (List.replicate m false) (matrixKernelBasis m a))
+      (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) := by
+  apply fixedGreedyExact m (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false))
+  · exact ⟨List.length_replicate,matrixApplyZero a m⟩
+  · intro x y hx hy
+    refine ⟨(fixedXorLength x y (hx.1.trans hy.1.symm)).trans hx.1,?_⟩
+    rw [matrixApplyAdd, hx.2, hy.2, fixedXorSelf, List.length_replicate]
+  · exact fun _ hx => hx.1
+  · exact matrixKernelListingExact m a
+
+theorem matrixConstructiveRankNullity (m : Nat) (a : List (List Bool)) :
+    m = (matrixImageBasis m a).length + (matrixKernelBasis m a).length :=
+  matrixBasisRankNullity m a _ _ (matrixImageBasisExact m a) (matrixKernelBasisExact m a)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2306,3 +2466,12 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.fixedTranslateBoth
 #print axioms Palace.GraphContract.fixedSpanLength
 #print axioms Palace.GraphContract.fixedSpanClosed
+
+#print axioms Palace.GraphContract.fixedBasisExtendDistinct
+#print axioms Palace.GraphContract.fixedGreedyGenerators
+#print axioms Palace.GraphContract.fixedGreedyCover
+#print axioms Palace.GraphContract.fixedGreedyExact
+#print axioms Palace.GraphContract.matrixApplyZero
+#print axioms Palace.GraphContract.matrixImageBasisExact
+#print axioms Palace.GraphContract.matrixKernelBasisExact
+#print axioms Palace.GraphContract.matrixConstructiveRankNullity
