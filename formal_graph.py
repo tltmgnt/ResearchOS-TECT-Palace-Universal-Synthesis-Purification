@@ -1027,7 +1027,7 @@ def build(snapshots,lean):
         path=Path(tmp)/"FullProjection.lean";path.write_bytes(code)
         run=subprocess.run([lean,str(path)],cwd=tmp,capture_output=True,text=True,timeout=120)
         palace.require(run.returncode==0 and "warning:" not in run.stdout+run.stderr,
-                       "full projection kernel rejected: "+(run.stdout+run.stderr)[:10000])
+                       "full projection kernel rejected: "+(run.stdout+run.stderr))
         axioms=parse_axioms(run.stdout,names)
         palace.require(path.read_bytes()==code,"proof source changed during replay")
     report={"schema_version":1,"status":"kernel_checked_endpoint_incidence_schedule_and_fixed_projection_cycle_spaces",
