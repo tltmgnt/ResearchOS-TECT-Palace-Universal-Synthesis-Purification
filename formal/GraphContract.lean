@@ -2453,10 +2453,9 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
         | mk q ts =>
           rw [hp] at h
           have e := Option.some.inj h
-          have ep := congrArg Prod.fst e
-          have et := congrArg Prod.snd e
-          subst p
-          subst tail
+          have ep : q = p := congrArg Prod.fst e
+          have et : row :: ts = tail := congrArg Prod.snd e
+          rw [← ep, ← et]
           have he := ih q ts hp
           change (dot row x = false ∧ rowsZero rest x) ↔
             (dot q x = false ∧ dot row x = false ∧ rowsZero ts x)
@@ -2489,9 +2488,8 @@ theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
         | mk q ts =>
           rw [hp] at h
           have e := Option.some.inj h
-          have ep := congrArg Prod.fst e
-          subst p
-          exact ih q ts hp
+          have ep : q = p := congrArg Prod.fst e
+          exact (congrArg (bitAt j) ep).symm.trans (ih q ts hp)
 
 def clearPivot (j : Nat) (p row : List Bool) : List Bool :=
   if bitAt j row then xorVector row p else row
