@@ -1557,6 +1557,7 @@ theorem basisCoverFinite {A : Type} (add : A → A → A) (zero : A)
         cases ha with
         | head =>
           have hm := mappedMember (fun t => add t v) (basisValuesZero add zero bs)
+          change add zero v ∈ (basisValues add zero bs).map (fun t => add t v) at hm
           rw [laws.leftZero v] at hm
           exact appendMemberRight _ _ _ hm
         | tail _ hm => exact appendMemberLeft _ _ _ (hcover a hm)
