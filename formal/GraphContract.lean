@@ -2711,6 +2711,68 @@ theorem inducedMapComposition (X Y Z U V W : Type)
     (u : U) : second (first u) = r (g (f (j u))) :=
   (congrArg second (firstLaw u)).trans (secondLaw (f (j u)) (mapsCycle u))
 
+
+-- Cumulative rank of a birth/reversed-last multiplicity grid.
+-- Prefix counts use exclusive indices; reversed last-stage index is N-1-last.
+def intervalRowPrefix (cell : Nat → Nat → Nat) (i : Nat) : Nat → Nat
+  | 0 => 0
+  | j+1 => intervalRowPrefix cell i j + cell i j
+
+def rectangleRank (cell : Nat → Nat → Nat) : Nat → Nat → Nat
+  | 0, _ => 0
+  | i+1, j => rectangleRank cell i j + intervalRowPrefix cell i j
+
+theorem rectangleRankZeroLeft (cell : Nat → Nat → Nat) (j : Nat) :
+    rectangleRank cell 0 j = 0 := rfl
+
+theorem rectangleRankZeroRight (cell : Nat → Nat → Nat) (i : Nat) :
+    rectangleRank cell i 0 = 0 := by
+  induction i with
+  | zero => rfl
+  | succ i ih =>
+    change rectangleRank cell i 0 + 0 = 0
+    exact ih
+
+-- The cross-sum form of the mixed difference avoids truncated subtraction.
+theorem rectangleRankSquare (cell : Nat → Nat → Nat) (i j : Nat) :
+    rectangleRank cell (i+1) (j+1) + rectangleRank cell i j =
+      rectangleRank cell i (j+1) + rectangleRank cell (i+1) j + cell i j := by
+  let a := rectangleRank cell i (j+1)
+  let b := intervalRowPrefix cell i j
+  let c := cell i j
+  let d := rectangleRank cell i j
+  change (a+(b+c))+d = (a+(d+b))+c
+  calc
+    (a+(b+c))+d = a+((b+c)+d) := Nat.add_assoc _ _ _
+    _ = a+(d+(b+c)) := congrArg (Nat.add a) (Nat.add_comm _ _)
+    _ = a+((d+b)+c) := congrArg (Nat.add a) (Nat.add_assoc _ _ _).symm
+    _ = (a+(d+b))+c := (Nat.add_assoc _ _ _).symm
+
+-- The rank invariant determines each multiplicity pointwise.
+theorem rectangleRankDeterminesCell (a b : Nat → Nat → Nat)
+    (same : ∀ i j, rectangleRank a i j = rectangleRank b i j)
+    (i j : Nat) : a i j = b i j := by
+  have ha := rectangleRankSquare a i j
+  rw [same (i+1) (j+1), same i j, same i (j+1), same (i+1) j] at ha
+  exact Nat.add_left_cancel (ha.symm.trans (rectangleRankSquare b i j))
+
+-- Any rank table with zero axes and the given local square equations is
+-- equal to the cumulative rank grid; no finite bound is needed for this law.
+theorem rectangleRankUnique (cell rank : Nat → Nat → Nat)
+    (left : ∀ j, rank 0 j = 0) (right : ∀ i, rank i 0 = 0)
+    (square : ∀ i j, rank (i+1) (j+1) + rank i j =
+      rank i (j+1) + rank (i+1) j + cell i j)
+    (i j : Nat) : rank i j = rectangleRank cell i j := by
+  induction i generalizing j with
+  | zero => exact left j
+  | succ i ih =>
+    induction j with
+    | zero => exact (right (i+1)).trans (rectangleRankZeroRight cell (i+1)).symm
+    | succ j jh =>
+      have hs := square i j
+      rw [ih j, ih (j+1), jh] at hs
+      exact Nat.add_right_cancel (hs.trans (rectangleRankSquare cell i j).symm)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2891,3 +2953,9 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.homologyMapClassInvariant
 #print axioms Palace.GraphContract.homologyMapOnCycle
 #print axioms Palace.GraphContract.inducedMapComposition
+
+#print axioms Palace.GraphContract.rectangleRankZeroLeft
+#print axioms Palace.GraphContract.rectangleRankZeroRight
+#print axioms Palace.GraphContract.rectangleRankSquare
+#print axioms Palace.GraphContract.rectangleRankDeterminesCell
+#print axioms Palace.GraphContract.rectangleRankUnique
