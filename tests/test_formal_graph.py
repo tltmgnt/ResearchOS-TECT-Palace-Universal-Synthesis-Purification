@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),224)
+        self.assertEqual(len(names),238)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -115,6 +115,8 @@ class GraphContractTests(unittest.TestCase):
             basis,_=formal.emit_basis_dimension(name,case,rank_witness)
             parts.append(basis)
             parts.append(formal.emit_matrix_generation(name,case,rank_witness))
+            parts.append(formal.emit_general_rank(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.GENERAL_RANK_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.MATRIX_GENERATION_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.BASIS_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.INVARIANCE_SUFFIXES)
@@ -789,6 +791,47 @@ theorem generatedRepresentativeLaw (y : List Bool)
                "generatedRepresentativeLaw"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_general_matrix_rank_nullity_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem rectangularRankCardinality (m : Nat) (a : List (List Bool)) :
+    2^m = (matrixImageListing m a).length * (matrixKernelListing m a).length :=
+  matrixPowerCardinality m a
+theorem raggedRankCardinality :
+    (bitVectors 3).length =
+      (matrixImageListing 3 [[true],[],[true,false,true]]).length *
+      (matrixKernelListing 3 [[true],[],[true,false,true]]).length :=
+  matrixCardinalityProduct 3 _
+theorem emptyRankCardinality :
+    2^0 = (matrixImageListing 0 []).length * (matrixKernelListing 0 []).length :=
+  matrixPowerCardinality 0 []
+theorem equalWidthCancellation :
+    xorVector (xorVector [true,false] [false,true]) [false,true] = [true,false] :=
+  xorVectorCancel _ _ rfl
+theorem suppliedBasisRankNullity (bs cs : List (List Bool))
+    (hb : ExactListing (basisValues xorVector [false] bs)
+      (finiteImage (fun x => x.length = 2) (matrixApply [[true,true]])))
+    (hc : ExactListing (basisValues xorVector [false,false] cs)
+      (finiteKernel (fun x => x.length = 2) (matrixApply [[true,true]]) [false])) :
+    2 = bs.length + cs.length :=
+  matrixBasisRankNullity 2 [[true,true]] bs cs hb hc
+#print axioms rectangularRankCardinality
+#print axioms raggedRankCardinality
+#print axioms emptyRankCardinality
+#print axioms equalWidthCancellation
+#print axioms suppliedBasisRankNullity
+"""
+        path=self.root/"RankNullityControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["rectangularRankCardinality","raggedRankCardinality","emptyRankCardinality",
+               "equalWidthCancellation","suppliedBasisRankNullity"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -800,7 +843,9 @@ theorem generatedRepresentativeLaw (y : List Bool)
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),224)
+        self.assertEqual(len(report["theorem_names"]),238)
+        self.assertTrue(report["general_boolean_matrix_cardinality_product_kernel_checked"])
+        self.assertTrue(report["general_boolean_matrix_rank_nullity_for_exact_bases_kernel_checked"])
         self.assertTrue(report["arbitrary_boolean_matrix_exact_witness_generation_kernel_checked"])
         self.assertTrue(report["fixed_projection_generated_matrix_witness_counts_kernel_checked"])
         self.assertTrue(report["conditional_finite_subset_sum_basis_existence_kernel_checked"])
