@@ -1657,7 +1657,9 @@ theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact ⟨fun h => h,fun h => h⟩
   | cons b rest ih =>
-    unfold uniqueValues
+    change (a ∈ (match memberDecision eqD b (uniqueValues eqD rest) with
+      | isTrue _ => uniqueValues eqD rest
+      | isFalse _ => b :: uniqueValues eqD rest)) ↔ a ∈ b :: rest
     cases memberDecision eqD b (uniqueValues eqD rest) with
     | isTrue hb =>
       constructor
@@ -1683,7 +1685,9 @@ theorem uniqueValuesDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact DistinctList.nil
   | cons a rest ih =>
-    unfold uniqueValues
+    change DistinctList (match memberDecision eqD a (uniqueValues eqD rest) with
+      | isTrue _ => uniqueValues eqD rest
+      | isFalse _ => a :: uniqueValues eqD rest)
     cases memberDecision eqD a (uniqueValues eqD rest) with
     | isTrue _ => exact ih
     | isFalse h => exact DistinctList.cons h ih
@@ -1968,9 +1972,16 @@ theorem matrixBasisRankNullity (m : Nat) (a : List (List Bool))
       (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false))) :
     m = ib.length + kb.length := by
   apply powTwoInjective
-  have h := matrixAnyListingCardinality m a _ _ hi hk
-  simp only [basisValuesCount] at h
-  exact h.trans (Nat.pow_add 2 ib.length kb.length).symm
+  calc
+    2^m = (basisValues xorVector (List.replicate a.length false) ib).length *
+        (basisValues xorVector (List.replicate m false) kb).length :=
+      matrixAnyListingCardinality m a _ _ hi hk
+    _ = 2^ib.length * 2^kb.length :=
+      (congrArg (fun n => n * (basisValues xorVector (List.replicate m false) kb).length)
+        (basisValuesCount xorVector (List.replicate a.length false) ib)).trans
+        (congrArg (fun n => 2^ib.length * n)
+          (basisValuesCount xorVector (List.replicate m false) kb))
+    _ = 2^(ib.length + kb.length) := (Nat.pow_add 2 ib.length kb.length).symm
 
 -- Executable tail-first greedy subset-sum basis construction.
 -- Its proof below is generic under the explicit additive and closure laws.
@@ -2008,15 +2019,26 @@ theorem greedyBasisCover {A : Type} (eqD : (a b : A) → Decidable (a = b))
     change DistinctList (basisValues add zero bs) at hd
     change (∀ a, a ∈ basisValues add zero bs → p a) at hp
     change (∀ a, a ∈ rest → a ∈ basisValues add zero bs) at hcover
-    unfold greedyBasis
-    cases memberDecision eqD v (basisValues add zero bs) with
+    cases hdec : memberDecision eqD v (basisValues add zero bs) with
     | isTrue hv =>
+      have hstep : greedyBasis eqD add zero (v :: rest) = bs :=
+        congrArg (fun d : Decidable (v ∈ basisValues add zero bs) =>
+          match d with
+          | isTrue _ => bs
+          | isFalse _ => v :: bs) hdec
+      rw [hstep]
       refine ⟨hd,hp,?_⟩
       intro a ha
       cases ha with
       | head => exact hv
       | tail _ hm => exact hcover a hm
     | isFalse hv =>
+      have hstep : greedyBasis eqD add zero (v :: rest) = v :: bs :=
+        congrArg (fun d : Decidable (v ∈ basisValues add zero bs) =>
+          match d with
+          | isTrue _ => bs
+          | isFalse _ => v :: bs) hdec
+      rw [hstep]
       refine ⟨basisExtendDistinct add zero laws bs v hd hv,?_,?_⟩
       · intro a ha
         change a ∈ basisValues add zero bs ++
@@ -2031,8 +2053,7 @@ theorem greedyBasisCover {A : Type} (eqD : (a b : A) → Decidable (a = b))
         | head =>
           have hm := mappedMember (fun t => add t v) (basisValuesZero add zero bs)
           change add zero v ∈ (basisValues add zero bs).map (fun t => add t v) at hm
-          rw [laws.leftZero v] at hm
-          exact appendMemberRight _ _ _ hm
+          exact appendMemberRight _ _ _ (laws.leftZero v ▸ hm)
         | tail _ hm => exact appendMemberLeft _ _ _ (hcover a hm)
 
 theorem greedyBasisExact {A : Type} (eqD : (a b : A) → Decidable (a = b))
