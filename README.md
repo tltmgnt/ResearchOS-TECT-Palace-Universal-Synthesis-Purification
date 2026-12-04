@@ -172,3 +172,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Efficient matrix certificates
 
 [Phase XXXVIII](docs/EFFICIENT_MATRIX_CERTIFICATES.md) adds a bounded polynomial-size GF(2) elimination producer and independent algebraic checker, with concrete Lean proof instances for both fixed evidence graph projections in RC22. RC18 is verified; inherited kernel fixes and RC22 require fresh acceptance. The producer is not formally refined and independent scientific validation remains open.
+
+## Finite chain-pair certificates
+
+[Phase XXXIX](docs/CHAIN_COMPLEX_CERTIFICATES.md) adds reversible row-operation traces, finite F2 chain-pair class-coordinate certificates and scoped Lean class-equivalence and representative contracts in RC23. New kernel acceptance is required; RC18 remains the last confirmed baseline. Full elimination refinement and general chain-complex homology remain open.
