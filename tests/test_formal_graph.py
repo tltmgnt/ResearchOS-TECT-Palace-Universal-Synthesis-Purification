@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),207)
+        self.assertEqual(len(names),254)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -114,6 +114,12 @@ class GraphContractTests(unittest.TestCase):
             parts.append(formal.emit_invariance(name,case,rank_witness))
             basis,_=formal.emit_basis_dimension(name,case,rank_witness)
             parts.append(basis)
+            parts.append(formal.emit_matrix_generation(name,case,rank_witness))
+            parts.append(formal.emit_general_rank(name,case,rank_witness))
+            parts.append(formal.emit_matrix_basis_exists(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.MATRIX_BASIS_SUFFIXES)
+            names.extend("Palace.FullProjection."+name+s for s in formal.GENERAL_RANK_SUFFIXES)
+            names.extend("Palace.FullProjection."+name+s for s in formal.MATRIX_GENERATION_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.BASIS_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.INVARIANCE_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.FIBER_SUFFIXES)
@@ -742,6 +748,135 @@ theorem badDimensionRejected : ¬ (2^2 = (2^3 : Nat)) := by
                "boolBasisExists","boolBasisDimension","badDimensionRejected"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_arbitrary_matrix_witness_generation(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+def witnessMatrix : List (List Bool) := [[true,true],[false,false]]
+theorem generatedImageControl :
+    matrixImageListing 2 witnessMatrix = [[true,false],[false,false]] := rfl
+theorem generatedKernelControl :
+    matrixKernelListing 2 witnessMatrix = [[false,false],[true,true]] := rfl
+theorem generatedRepresentativeControl :
+    matrixRepresentative 2 witnessMatrix [true,false] = [false,true] := rfl
+theorem generatedZeroDomainControl :
+    matrixImageListing 0 witnessMatrix = [[false,false]] ∧
+    matrixKernelListing 0 witnessMatrix = [[]] := ⟨rfl,rfl⟩
+theorem generatedEmptyCodomainControl :
+    matrixImageListing 2 [] = [[]] ∧
+    matrixKernelListing 2 [] = bitVectors 2 := ⟨rfl,rfl⟩
+theorem generatedRaggedExact (m : Nat) :
+    ExactListing (matrixImageListing m [[true],[],[false,true]])
+      (finiteImage (fun x => x.length = m) (matrixApply [[true],[],[false,true]])) :=
+  matrixImageListingExact m _
+theorem generatedRepresentativeLaw (y : List Bool)
+    (h : finiteImage (fun x => x.length = 2) (matrixApply witnessMatrix) y) :
+    (matrixRepresentative 2 witnessMatrix y).length = 2 ∧
+    matrixApply witnessMatrix (matrixRepresentative 2 witnessMatrix y) = y :=
+  matrixRepresentativeExact 2 witnessMatrix y h
+#print axioms generatedImageControl
+#print axioms generatedKernelControl
+#print axioms generatedRepresentativeControl
+#print axioms generatedZeroDomainControl
+#print axioms generatedEmptyCodomainControl
+#print axioms generatedRaggedExact
+#print axioms generatedRepresentativeLaw
+"""
+        path=self.root/"GeneratedWitnessControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["generatedImageControl","generatedKernelControl","generatedRepresentativeControl",
+               "generatedZeroDomainControl","generatedEmptyCodomainControl","generatedRaggedExact",
+               "generatedRepresentativeLaw"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_general_matrix_rank_nullity_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem rectangularRankCardinality (m : Nat) (a : List (List Bool)) :
+    2^m = (matrixImageListing m a).length * (matrixKernelListing m a).length :=
+  matrixPowerCardinality m a
+theorem raggedRankCardinality :
+    (bitVectors 3).length =
+      (matrixImageListing 3 [[true],[],[true,false,true]]).length *
+      (matrixKernelListing 3 [[true],[],[true,false,true]]).length :=
+  matrixCardinalityProduct 3 _
+theorem emptyRankCardinality :
+    2^0 = (matrixImageListing 0 []).length * (matrixKernelListing 0 []).length :=
+  matrixPowerCardinality 0 []
+theorem equalWidthCancellation :
+    xorVector (xorVector [true,false] [false,true]) [false,true] = [true,false] :=
+  xorVectorCancel _ _ rfl
+theorem suppliedBasisRankNullity (bs cs : List (List Bool))
+    (hb : ExactListing (basisValues xorVector [false] bs)
+      (finiteImage (fun x => x.length = 2) (matrixApply [[true,true]])))
+    (hc : ExactListing (basisValues xorVector [false,false] cs)
+      (finiteKernel (fun x => x.length = 2) (matrixApply [[true,true]]) [false])) :
+    2 = bs.length + cs.length :=
+  matrixBasisRankNullity 2 [[true,true]] bs cs hb hc
+#print axioms rectangularRankCardinality
+#print axioms raggedRankCardinality
+#print axioms emptyRankCardinality
+#print axioms equalWidthCancellation
+#print axioms suppliedBasisRankNullity
+"""
+        path=self.root/"RankNullityControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["rectangularRankCardinality","raggedRankCardinality","emptyRankCardinality",
+               "equalWidthCancellation","suppliedBasisRankNullity"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_matrix_basis_existence_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem arbitraryImageBasisControl (m : Nat) (a : List (List Bool)) :
+    ∃ bs : List (List Bool), ExactListing (basisValues xorVector (List.replicate a.length false) bs)
+      (finiteImage (fun x => x.length = m) (matrixApply a)) :=
+  matrixImageBasisExists m a
+theorem raggedKernelBasisControl :
+    ∃ bs : List (List Bool), ExactListing (basisValues xorVector [false,false,false] bs)
+      (finiteKernel (fun x => x.length = 3) (matrixApply [[true],[],[false,true]]) [false,false,false]) :=
+  matrixKernelBasisExists 3 _
+theorem emptyMatrixBasisControl :
+    ∃ bs cs : List (List Bool),
+      ExactListing (basisValues xorVector [] bs)
+        (finiteImage (fun x => x.length = 0) (matrixApply [])) ∧
+      ExactListing (basisValues xorVector [] cs)
+        (finiteKernel (fun x => x.length = 0) (matrixApply []) []) ∧
+      0 = bs.length + cs.length :=
+  matrixRankNullityExists 0 []
+theorem noninjectiveMatrixBasisControl :
+    ∃ bs cs : List (List Bool),
+      ExactListing (basisValues xorVector [false] bs)
+        (finiteImage (fun x => x.length = 2) (matrixApply [[true,true]])) ∧
+      ExactListing (basisValues xorVector [false,false] cs)
+        (finiteKernel (fun x => x.length = 2) (matrixApply [[true,true]]) [false]) ∧
+      2 = bs.length + cs.length :=
+  matrixRankNullityExists 2 [[true,true]]
+#print axioms arbitraryImageBasisControl
+#print axioms raggedKernelBasisControl
+#print axioms emptyMatrixBasisControl
+#print axioms noninjectiveMatrixBasisControl
+"""
+        path=self.root/"MatrixBasisControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["arbitraryImageBasisControl","raggedKernelBasisControl",
+               "emptyMatrixBasisControl","noninjectiveMatrixBasisControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -753,7 +888,14 @@ theorem badDimensionRejected : ¬ (2^2 = (2^3 : Nat)) := by
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),207)
+        self.assertEqual(len(report["theorem_names"]),254)
+        self.assertTrue(report["general_boolean_matrix_basis_existence_kernel_checked"])
+        self.assertTrue(report["general_boolean_matrix_rank_nullity_existence_kernel_checked"])
+        self.assertTrue(report["fixed_projection_matrix_basis_existence_and_dimensions_kernel_checked"])
+        self.assertTrue(report["general_boolean_matrix_cardinality_product_kernel_checked"])
+        self.assertTrue(report["general_boolean_matrix_rank_nullity_for_exact_bases_kernel_checked"])
+        self.assertTrue(report["arbitrary_boolean_matrix_exact_witness_generation_kernel_checked"])
+        self.assertTrue(report["fixed_projection_generated_matrix_witness_counts_kernel_checked"])
         self.assertTrue(report["conditional_finite_subset_sum_basis_existence_kernel_checked"])
         self.assertTrue(report["exact_subset_sum_basis_dimension_uniqueness_kernel_checked"])
         self.assertTrue(report["fixed_projection_subset_sum_basis_dimension_kernel_checked"])
