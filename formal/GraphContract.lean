@@ -1642,23 +1642,22 @@ def memberDecision {A : Type} (eqD : (a b : A) → Decidable (a = b))
           | head => exact h rfl
           | tail _ ht => exact hn ht)
 
+def insertUnique {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (a : A) (xs : List A) : List A :=
+  match memberDecision eqD a xs with
+  | isTrue _ => xs
+  | isFalse _ => a :: xs
+
 def uniqueValues {A : Type} (eqD : (a b : A) → Decidable (a = b)) : List A → List A
   | [] => []
-  | a :: rest =>
-    let xs := uniqueValues eqD rest
-    match memberDecision eqD a xs with
-    | isTrue _ => xs
-    | isFalse _ => a :: xs
+  | a :: rest => insertUnique eqD a (uniqueValues eqD rest)
 
 theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
     (xs : List A) (a : A) : a ∈ uniqueValues eqD xs ↔ a ∈ xs := by
   induction xs with
   | nil => exact ⟨fun h => h,fun h => h⟩
   | cons b rest ih =>
-    unfold uniqueValues
-    change a ∈ (match memberDecision eqD b (uniqueValues eqD rest) with
-      | isTrue _ => uniqueValues eqD rest
-      | isFalse _ => b :: uniqueValues eqD rest) ↔ a ∈ b :: rest
+    unfold uniqueValues insertUnique
     cases memberDecision eqD b (uniqueValues eqD rest) with
     | isTrue hb =>
       constructor
@@ -1684,10 +1683,7 @@ theorem uniqueValuesDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact DistinctList.nil
   | cons a rest ih =>
-    unfold uniqueValues
-    change DistinctList (match memberDecision eqD a (uniqueValues eqD rest) with
-      | isTrue _ => uniqueValues eqD rest
-      | isFalse _ => a :: uniqueValues eqD rest)
+    unfold uniqueValues insertUnique
     cases memberDecision eqD a (uniqueValues eqD rest) with
     | isTrue _ => exact ih
     | isFalse h => exact DistinctList.cons h ih
