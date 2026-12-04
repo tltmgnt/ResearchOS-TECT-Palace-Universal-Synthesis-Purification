@@ -10,6 +10,7 @@ import evidence_topology as topology
 import graph_witnesses as witnesses
 import matrix_certificates
 import chain_certificates
+import complex_certificates
 import palace
 
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
@@ -126,7 +127,13 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.certifiedCycleDecomposition",
             "Palace.GraphContract.certifiedZeroClass",
             "Palace.GraphContract.certifiedHomologyClass",
-            "Palace.GraphContract.certifiedHomologyRepresentative"]
+            "Palace.GraphContract.certifiedHomologyRepresentative",
+            "Palace.GraphContract.certifiedCycleListing",
+            "Palace.GraphContract.certifiedCycleCount",
+            "Palace.GraphContract.certifiedHomologyDimension",
+            "Palace.GraphContract.sumSwapMiddle",
+            "Palace.GraphContract.rankBalancedEuler",
+            "Palace.GraphContract.finiteEulerPoincare"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -1019,7 +1026,9 @@ CHAIN_SUFFIXES=("_boundary_square","_cycle_lift","_kills_boundary","_coordinate_
     "_split","_row_forward","_row_back","_row_kernel","_boundary_action","_class_equivalence","_representative")
 
 def emit_chain_fixture(name,a,m,d,p):
-    palace.require(name in ("unfilled_triangle","filled_triangle","empty_pair"),"unknown chain fixture")
+    palace.require(name in ("unfilled_triangle","filled_triangle","empty_pair") or
+        name in {f"complex_{case}_degree_{k}" for case,dims,_ in complex_certificates.fixtures()
+                 for k in range(len(dims))},"unknown chain fixture")
     data=chain_certificates.build(a,m,d,p)
     n=len(a);h=data["betti"];prefix="chain_"+name;ns="Palace.GraphContract."
     body=[]
@@ -1065,6 +1074,42 @@ def emit_chain_fixture(name,a,m,d,p):
         "  "+ns+"certifiedHomologyRepresentative "+str(h)+" "+a+" "+j+" "+q,
         "    "+prefix+"_cycle_lift "+prefix+"_coordinate_section x hx"])
     return "\n".join(body),data
+
+def emit_complex_fixture(name,dimensions,maps):
+    palace.require(name in ("circle","disk","double_face","empty"),"unknown complex fixture")
+    data=complex_certificates.build(dimensions,maps)
+    names=[];body=[];ns="Palace.GraphContract."
+    dims=data["ranks"];betti=data["betti"]
+    prefix="complex_"+name
+    # Audit the local dimension statement; the underlying matrix identities
+    # are checked transitively by Lean and retained in the generated source.
+    local=[]
+    for k in range(len(dimensions)):
+        tag=prefix+"_degree_"+str(k)
+        a,m,d,p=complex_certificates.pair(dimensions,maps,k)
+        code,certificate=emit_chain_fixture(tag,a,m,d,p)
+        palace.require(certificate==data["degrees"][k],"degree certificate changed")
+        body.append(code)
+        base="chain_"+tag
+        h=betti[k];r=dims[k];s=dims[k+1]
+        theorem=tag+"_dimension"
+        body.extend(["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in",
+            "theorem "+theorem+" : "+str(m)+" = "+str(r)+"+("+str(s)+"+"+str(h)+") :=",
+            "  "+ns+"certifiedHomologyDimension "+ " ".join(map(str,(m,p,h,r,s))),
+            "    "+" ".join(base+"_"+key for key in ("a","d","j","q","l","g")),
+            "    rfl rfl rfl rfl rfl "+base+"_split "+base+"_kills_boundary",
+            "    "+base+"_cycle_lift "+base+"_coordinate_section "+base+"_boundary_square rfl rfl"])
+        local.append(theorem);names.append(theorem)
+    balance=ns+"RankBalanced.nil"
+    for theorem in reversed(local):
+        balance="("+ns+"RankBalanced.cons "+theorem+" "+balance+")"
+    dimlist=nat_list(dimensions);bettilist=nat_list(betti)
+    body.extend(["theorem "+prefix+"_euler :",
+        "    ("+ns+"paritySums "+dimlist+").1+("+ns+"paritySums "+bettilist+").2 =",
+        "    ("+ns+"paritySums "+dimlist+").2+("+ns+"paritySums "+bettilist+").1 :=",
+        "  "+ns+"finiteEulerPoincare "+balance])
+    names.append(prefix+"_euler")
+    return "\n".join(body),names,data
 
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
@@ -1148,12 +1193,19 @@ def source_for(snapshots):
         names.extend("Palace.FullProjection.chain_"+name+s for s in CHAIN_SUFFIXES)
         chain_cases[name]={"a":a,"input_width":m,"d":d,"next_width":p,"certificate":data,
                            "certificate_sha256":palace.digest(palace.encode(data))}
+    complex_cases={}
+    for name,dimensions,maps in complex_certificates.fixtures():
+        code,local,data=emit_complex_fixture(name,dimensions,maps)
+        parts.append(code)
+        names.extend("Palace.FullProjection."+n for n in local)
+        complex_cases[name]={"dimensions":dimensions,"maps":maps,"certificate":data,
+                             "certificate_sha256":palace.digest(palace.encode(data))}
     parts.append("end Palace.FullProjection")
     parts.extend("#print axioms "+n for n in names if n not in ABSTRACT)
     code=("\n".join(parts)+"\n").encode()
     palace.require(len(code)<=500000,"generated source too large")
     return code,names,{"graph_witnesses_sha256":palace.digest(raw),"cases":cases,
-                      "abstract_contract_sha256":palace.digest(contract.encode()),"chain_cases":chain_cases}
+                      "abstract_contract_sha256":palace.digest(contract.encode()),"chain_cases":chain_cases,"complex_cases":complex_cases}
 
 def parse_axioms(output,names):
     result={}
@@ -1234,6 +1286,9 @@ def build(snapshots,lean):
             "conditional_chain_class_coordinate_contract_kernel_checked":True,
             "fixed_chain_pair_certificates_kernel_checked":True,
             "general_chain_complex_homology_kernel_checked":False,
+            "conditional_homology_dimension_kernel_checked":True,
+            "general_finite_rank_balance_euler_kernel_checked":True,
+            "fixed_finite_complex_euler_kernel_checked":True,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,

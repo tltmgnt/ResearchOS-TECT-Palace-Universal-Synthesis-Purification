@@ -2493,6 +2493,149 @@ theorem certifiedHomologyRepresentative (h : Nat) (a j q : List (List Bool))
     matrixApply q (matrixApply j v) = v :=
   ⟨certifiedZeroComposition h a j cycle v,certifiedInverseAction h q j coords v hv⟩
 
+
+-- Exact cycle listing via boundary elements and homology coordinates.
+theorem certifiedCycleListing (m p h : Nat) (a d j q l g : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (hl : l.length = p) (hq : q.length = h)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (kills : composeRows p q d = List.replicate q.length (List.replicate p false))
+    (cycleLift : composeRows h a j = List.replicate a.length (List.replicate h false))
+    (coords : composeRows h q j = recursiveIdentity h)
+    (boundary : composeRows p a d = List.replicate a.length (List.replicate p false)) :
+    ExactListing
+      (gridListing (fun b v => xorVector b (matrixApply j v))
+        (matrixImageListing p d) (bitVectors h))
+      (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) := by
+  have readCoord : ∀ b v : List Bool,
+      finiteImage (fun x => x.length = p) (matrixApply d) b →
+      v.length = h → matrixApply q (xorVector b (matrixApply j v)) = v := by
+    intro b v hb hv
+    obtain ⟨z,_hz,he⟩ := hb
+    have qb : matrixApply q b = List.replicate h false :=
+      (congrArg (matrixApply q) he).symm.trans
+        ((certifiedZeroComposition p q d kills z).trans
+          (congrArg (fun n => List.replicate n false) hq))
+    rw [matrixApplyAdd, qb, certifiedInverseAction h q j coords v hv, ← hv]
+    exact zeroVectorLeft v
+  apply gridExact (fun b v => xorVector b (matrixApply j v))
+    (matrixImageListing p d) (bitVectors h)
+    (finiteImage (fun x => x.length = p) (matrixApply d))
+    (fun x => x.length = h)
+    (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false))
+    (matrixImageListingExact p d) (bitVectorsExact h)
+  · intro b v c w hb hc hv hw same
+    have ev : v = w := (readCoord b v hb hv).symm.trans
+      ((congrArg (matrixApply q) same).trans (readCoord c w hc hw))
+    refine ⟨?_,ev⟩
+    rw [← ev] at same
+    have hbLen := (imageOutputLength p d b hb).trans hd
+    have hcLen := (imageOutputLength p d c hc).trans hd
+    have hjLen := (matrixApplyLength j v).trans hj
+    exact (xorVectorCancel b (matrixApply j v) (hbLen.trans hjLen.symm)).symm.trans
+      ((congrArg (fun x => xorVector x (matrixApply j v)) same).trans
+        (xorVectorCancel c (matrixApply j v) (hcLen.trans hjLen.symm)))
+  · intro x
+    constructor
+    · intro hx
+      exact ⟨matrixApply d (matrixApply l x),matrixApply q x,
+        ⟨matrixApply l x,(matrixApplyLength l x).trans hl,rfl⟩,
+        (matrixApplyLength q x).trans hq,
+        certifiedCycleDecomposition m a d j q l g hd hj hg split x hx.1 hx.2⟩
+    · intro hx
+      obtain ⟨b,v,hb,_hv,he⟩ := hx
+      obtain ⟨z,_hz,eb⟩ := hb
+      have hbLen : b.length = m :=
+        (congrArg List.length eb).symm.trans ((matrixApplyLength d z).trans hd)
+      have hjLen := (matrixApplyLength j v).trans hj
+      have hbCycle : matrixApply a b = List.replicate a.length false :=
+        (congrArg (matrixApply a) eb).symm.trans (certifiedZeroComposition p a d boundary z)
+      refine ⟨(congrArg List.length he).symm.trans
+        ((xorVectorLength b (matrixApply j v) (hbLen.trans hjLen.symm)).trans hbLen),?_⟩
+      rw [← he, matrixApplyAdd, hbCycle, certifiedZeroComposition h a j cycleLift v,
+        xorVectorSelf, zeroVectorLength]
+
+theorem certifiedCycleCount (m p h : Nat) (a d j q l g : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (hl : l.length = p) (hq : q.length = h)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (kills : composeRows p q d = List.replicate q.length (List.replicate p false))
+    (cycleLift : composeRows h a j = List.replicate a.length (List.replicate h false))
+    (coords : composeRows h q j = recursiveIdentity h)
+    (boundary : composeRows p a d = List.replicate a.length (List.replicate p false)) :
+    (matrixKernelListing m a).length = (matrixImageListing p d).length * 2^h :=
+  (exactListingCountInvariant _ _ _ (matrixKernelListingExact m a)
+    (certifiedCycleListing m p h a d j q l g hd hj hg hl hq split kills cycleLift coords boundary)).trans
+    ((gridLength (fun b v => xorVector b (matrixApply j v))
+      (matrixImageListing p d) (bitVectors h)).trans
+      (congrArg (Nat.mul (matrixImageListing p d).length) (bitVectorsCount h)))
+
+-- r and s are ranks witnessed by the exact image cardinalities.
+theorem certifiedHomologyDimension (m p h r s : Nat) (a d j q l g : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (hl : l.length = p) (hq : q.length = h)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (kills : composeRows p q d = List.replicate q.length (List.replicate p false))
+    (cycleLift : composeRows h a j = List.replicate a.length (List.replicate h false))
+    (coords : composeRows h q j = recursiveIdentity h)
+    (boundary : composeRows p a d = List.replicate a.length (List.replicate p false))
+    (rankA : (matrixImageListing m a).length = 2^r)
+    (rankD : (matrixImageListing p d).length = 2^s) :
+    m = r+(s+h) := by
+  have hc := certifiedCycleCount m p h a d j q l g hd hj hg hl hq split kills cycleLift coords boundary
+  have hcard := matrixPowerCardinality m a
+  rw [hc, rankA, rankD, ← powerTwoAdd s h, ← powerTwoAdd r (s+h)] at hcard
+  exact powTwoInjective _ _ hcard
+
+-- Finite rank-balanced dimension chains, indexed by the outgoing rank.
+-- Natural-number cross sums avoid a dependency on quotient or integer libraries.
+inductive RankBalanced : Nat → List Nat → List Nat → Prop where
+  | nil : RankBalanced 0 [] []
+  | cons {out incoming n b : Nat} {ns bs : List Nat} :
+      n = out+(incoming+b) → RankBalanced incoming ns bs →
+      RankBalanced out (n :: ns) (b :: bs)
+
+def paritySums : List Nat → Nat × Nat
+  | [] => (0,0)
+  | x :: rest => (x+(paritySums rest).2,(paritySums rest).1)
+
+theorem sumSwapMiddle (a b c : Nat) : a+(b+c) = b+(a+c) :=
+  (Nat.add_assoc a b c).symm.trans
+    ((congrArg (fun t => t+c) (Nat.add_comm a b)).trans (Nat.add_assoc b a c))
+
+theorem rankBalancedEuler {out : Nat} {ns bs : List Nat}
+    (balance : RankBalanced out ns bs) :
+    (paritySums ns).1+(paritySums bs).2 =
+      (paritySums ns).2+(paritySums bs).1+out := by
+  induction balance with
+  | nil => rfl
+  | @cons out incoming n b ns bs hn _tail ih =>
+    let en := (paritySums ns).1
+    let on := (paritySums ns).2
+    let eb := (paritySums bs).1
+    let ob := (paritySums bs).2
+    change en+ob = on+eb+incoming at ih
+    change (n+on)+eb = en+(b+ob)+out
+    calc
+      (n+on)+eb = n+(on+eb) := Nat.add_assoc _ _ _
+      _ = (out+(incoming+b))+(on+eb) := congrArg (fun t => t+(on+eb)) hn
+      _ = out+((incoming+b)+(on+eb)) := Nat.add_assoc _ _ _
+      _ = out+(incoming+(b+(on+eb))) := congrArg (Nat.add out) (Nat.add_assoc _ _ _)
+      _ = out+(b+(incoming+(on+eb))) := congrArg (Nat.add out) (sumSwapMiddle _ _ _)
+      _ = out+(b+((on+eb)+incoming)) :=
+        congrArg (fun t => out+(b+t)) (Nat.add_comm _ _)
+      _ = out+(b+(en+ob)) := congrArg (fun t => out+(b+t)) ih.symm
+      _ = out+(en+(b+ob)) := congrArg (Nat.add out) (sumSwapMiddle _ _ _)
+      _ = en+(b+ob)+out := Nat.add_comm _ _
+
+theorem finiteEulerPoincare {ns bs : List Nat} (balance : RankBalanced 0 ns bs) :
+    (paritySums ns).1+(paritySums bs).2 =
+      (paritySums ns).2+(paritySums bs).1 :=
+  rankBalancedEuler balance
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2659,3 +2802,10 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.certifiedZeroClass
 #print axioms Palace.GraphContract.certifiedHomologyClass
 #print axioms Palace.GraphContract.certifiedHomologyRepresentative
+
+#print axioms Palace.GraphContract.certifiedCycleListing
+#print axioms Palace.GraphContract.certifiedCycleCount
+#print axioms Palace.GraphContract.certifiedHomologyDimension
+#print axioms Palace.GraphContract.sumSwapMiddle
+#print axioms Palace.GraphContract.rankBalancedEuler
+#print axioms Palace.GraphContract.finiteEulerPoincare
