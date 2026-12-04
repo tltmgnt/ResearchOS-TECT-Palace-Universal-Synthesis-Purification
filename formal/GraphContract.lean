@@ -374,6 +374,96 @@ def distinctLabels : List Nat → List Nat
     let rest := distinctLabels xs
     if hasLabel a rest then rest else a :: rest
 
+-- Finite vertex words represent sums of basis vertices over F2.
+-- Swap and cancellation present the free F2 module; move imposes
+-- the edge-boundary relation [a] + [b] = 0.
+inductive WordEq (edges : List (Nat × Nat)) : List Nat → List Nat → Prop where
+  | refl (xs : List Nat) : WordEq edges xs xs
+  | symm {xs ys : List Nat} : WordEq edges xs ys → WordEq edges ys xs
+  | trans {xs ys zs : List Nat} : WordEq edges xs ys → WordEq edges ys zs → WordEq edges xs zs
+  | cons (a : Nat) {xs ys : List Nat} : WordEq edges xs ys → WordEq edges (a :: xs) (a :: ys)
+  | swap (a b : Nat) (xs : List Nat) : WordEq edges (a :: b :: xs) (b :: a :: xs)
+  | cancel (a : Nat) (xs : List Nat) : WordEq edges (a :: a :: xs) xs
+  | move {a b : Nat} (xs : List Nat) : (a,b) ∈ edges → WordEq edges (a :: xs) (b :: xs)
+
+theorem pureLift (edges : List (Nat × Nat)) {xs ys : List Nat}
+    (h : WordEq [] xs ys) : WordEq edges xs ys := by
+  induction h with
+  | refl xs => exact WordEq.refl xs
+  | symm _ ih => exact WordEq.symm ih
+  | trans _ _ ih1 ih2 => exact WordEq.trans ih1 ih2
+  | cons a _ ih => exact WordEq.cons a ih
+  | swap a b xs => exact WordEq.swap a b xs
+  | cancel a xs => exact WordEq.cancel a xs
+  | move _ mem => cases mem
+
+theorem reachTransport {edges : List (Nat × Nat)} {a b : Nat}
+    (h : Reach edges a b) (xs : List Nat) : WordEq edges (a :: xs) (b :: xs) := by
+  induction h with
+  | refl a => exact WordEq.refl (a :: xs)
+  | edge mem => exact WordEq.move xs mem
+  | symm _ ih => exact WordEq.symm ih
+  | trans _ _ ih1 ih2 => exact WordEq.trans ih1 ih2
+
+theorem wordMapSound {edges : List (Nat × Nat)} {label : Nat → Nat}
+    (consistent : LabelEdges label edges) {xs ys : List Nat}
+    (h : WordEq edges xs ys) : WordEq [] (xs.map label) (ys.map label) := by
+  induction h with
+  | refl xs => exact WordEq.refl (xs.map label)
+  | symm _ ih => exact WordEq.symm ih
+  | trans _ _ ih1 ih2 => exact WordEq.trans ih1 ih2
+  | cons a _ ih => exact WordEq.cons (label a) ih
+  | swap a b xs => exact WordEq.swap (label a) (label b) (xs.map label)
+  | cancel a xs => exact WordEq.cancel (label a) (xs.map label)
+  | @move a b xs mem =>
+    have equal := edgeLabel consistent (a,b) mem
+    change WordEq [] (label a :: xs.map label) (label b :: xs.map label)
+    rw [equal]
+    exact WordEq.refl _
+
+theorem wordToRoots {edges : List (Nat × Nat)} {label : Nat → Nat}
+    {vertices : List Nat} (paths : RootPaths edges label vertices)
+    (xs : List Nat) (inside : ∀ v, v ∈ xs → v ∈ vertices) :
+    WordEq edges xs (xs.map label) := by
+  induction xs with
+  | nil => exact WordEq.refl []
+  | cons a rest ih =>
+    have pa := rootPath paths a (inside a (List.Mem.head rest))
+    have tail := ih (fun v hv => inside v (List.Mem.tail a hv))
+    exact WordEq.trans (reachTransport pa rest) (WordEq.cons (label a) tail)
+
+-- Relation-level identification: no quotient extensionality or dimension
+-- axiom is used. Both directions hold for every finite supported word.
+theorem h0WordIdentification {edges : List (Nat × Nat)} {label : Nat → Nat}
+    {vertices : List Nat} (consistent : LabelEdges label edges)
+    (paths : RootPaths edges label vertices) (xs ys : List Nat)
+    (hx : ∀ v, v ∈ xs → v ∈ vertices) (hy : ∀ v, v ∈ ys → v ∈ vertices) :
+    WordEq edges xs ys ↔ WordEq [] (xs.map label) (ys.map label) := by
+  constructor
+  · exact wordMapSound consistent
+  · intro h
+    exact WordEq.trans (wordToRoots paths xs hx)
+      (WordEq.trans (pureLift edges h) (WordEq.symm (wordToRoots paths ys hy)))
+
+theorem xorCancelPair (a b : Bool) :
+    Bool.xor a (Bool.xor a b) = b := by
+  cases a <;> cases b <;> rfl
+
+-- Every edge-compatible Boolean coordinate is an invariant of the relation.
+theorem wordParityInvariant {edges : List (Nat × Nat)} (weight : Nat → Bool)
+    (compatible : ∀ a b, (a,b) ∈ edges → weight a = weight b)
+    {xs ys : List Nat} (h : WordEq edges xs ys) :
+    parity weight xs = parity weight ys := by
+  induction h with
+  | refl _ => rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih1 ih2 => exact ih1.trans ih2
+  | cons a _ ih => exact congrArg (Bool.xor (weight a)) ih
+  | swap a b xs => exact (xorSwap (weight a) (weight b) (parity weight xs)).symm
+  | cancel a xs => exact xorCancelPair (weight a) (parity weight xs)
+  | @move a b xs mem =>
+    exact congrArg (fun t => Bool.xor t (parity weight xs)) (compatible a b mem)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -398,3 +488,10 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.reachPreservesLabel
 #print axioms Palace.GraphContract.rootPath
 #print axioms Palace.GraphContract.componentPartition
+
+#print axioms Palace.GraphContract.pureLift
+#print axioms Palace.GraphContract.reachTransport
+#print axioms Palace.GraphContract.wordMapSound
+#print axioms Palace.GraphContract.wordToRoots
+#print axioms Palace.GraphContract.h0WordIdentification
+#print axioms Palace.GraphContract.wordParityInvariant

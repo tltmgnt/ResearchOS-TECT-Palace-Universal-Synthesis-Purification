@@ -20,7 +20,10 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.parityPromoteAt","Palace.GraphContract.cycleFromEndpoints",
             "Palace.GraphContract.endpointsFromCycle",
             "Palace.GraphContract.edgeLabel","Palace.GraphContract.reachPreservesLabel",
-            "Palace.GraphContract.rootPath","Palace.GraphContract.componentPartition"]
+            "Palace.GraphContract.rootPath","Palace.GraphContract.componentPartition",
+            "Palace.GraphContract.pureLift","Palace.GraphContract.reachTransport",
+            "Palace.GraphContract.wordMapSound","Palace.GraphContract.wordToRoots",
+            "Palace.GraphContract.h0WordIdentification","Palace.GraphContract.wordParityInvariant"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -277,6 +280,42 @@ def emit_connectivity(name,case):
                  "    (Palace.GraphContract.distinctLabels ("+vertices+".map "+label+")).length = "+str(len(data["roots"]))+" := rfl"])
     return "\n".join(body),data
 
+def emit_homology(name,case,components):
+    palace.require(name in NAMES,"unsupported projection name")
+    prefix=name+"_components"
+    h=name+"_homology"
+    edges=name+"_trace_edges"
+    vertices=prefix+"_vertices"
+    label=prefix+"_label"
+    # distinctLabels retains the last occurrence of each value.
+    labels=components["labels"]
+    roots=[r for i,r in enumerate(labels) if r not in labels[i+1:]]
+    palace.require(sorted(roots)==components["roots"],"root alphabet mismatch")
+    forest=case["certificate"]["forest"]
+    chords=sorted(set(range(len(case["edges"])))-set(forest))
+    metrics=case["metrics"] if "metrics" in case else witnesses.check_certificate(
+        len(case["vertices"]),case["edges"],case["certificate"])
+    palace.require(len(chords)==metrics["beta1"] and len(roots)==metrics["beta0"],
+                   "homology witness count mismatch")
+    chi=len(case["vertices"])-len(case["edges"])
+    palace.require(chi==len(roots)-len(chords),"Euler count mismatch")
+    body=["def "+h+"_roots : List Nat := "+nat_list(roots),
+          "def "+h+"_chords : List Nat := "+nat_list(chords),
+          "theorem "+h+"_word_identification (xs ys : List Nat)",
+          "    (hx : ∀ v, v ∈ xs → v ∈ "+vertices+")",
+          "    (hy : ∀ v, v ∈ ys → v ∈ "+vertices+") :",
+          "    Palace.GraphContract.WordEq "+edges+" xs ys ↔",
+          "    Palace.GraphContract.WordEq [] (xs.map "+label+") (ys.map "+label+") :=",
+          "  Palace.GraphContract.h0WordIdentification "+prefix+"_agreement "+prefix+"_paths xs ys hx hy",
+          "theorem "+h+"_alphabet :",
+          "    Palace.GraphContract.distinctLabels ("+vertices+".map "+label+") = "+h+"_roots := rfl",
+          "theorem "+h+"_root_section : "+h+"_roots.map "+label+" = "+h+"_roots := rfl",
+          "theorem "+h+"_euler :",
+          "    Int.ofNat "+vertices+".length - Int.ofNat "+edges+".length =",
+          "    Int.ofNat "+h+"_roots.length - Int.ofNat "+h+"_chords.length := rfl"]
+    return "\n".join(body),{"root_alphabet":roots,"chords":chords,"euler_characteristic":chi,
+                              "component_count":len(roots),"chord_count":len(chords)}
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -293,6 +332,9 @@ def source_for(snapshots):
         parts.append(endpoint)
         connectivity,components=emit_connectivity(name,case)
         parts.append(connectivity)
+        homology,homology_data=emit_homology(name,case,components)
+        parts.append(homology)
+        names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
         names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
         names.extend("Palace.FullProjection."+name+s for s in ("_trace_endpoint_rows","_trace_endpoint_covered_zero"))
         names.append("Palace.FullProjection."+name+"_trace_covered_zero")
@@ -302,6 +344,8 @@ def source_for(snapshots):
                      "witness_sha256":palace.digest(palace.encode(case)),
                      "schedule":data,
                      "connectivity":components,
+                     "homology_presentation":homology_data,
+                     "homology_presentation_sha256":palace.digest(palace.encode(homology_data)),
                      "connectivity_sha256":palace.digest(palace.encode(components)),
                      "endpoint_order":order,
                      "endpoint_input_sha256":palace.digest(palace.encode({"edges":case["edges"],"order":order})),
@@ -351,9 +395,11 @@ def build(snapshots,lean):
             "h0_kernel_certified":False,
             "fixed_projection_connectivity_partition_kernel_checked":True,
             "fixed_projection_distinct_label_count_kernel_checked":True,
+            "h0_word_relation_identification_kernel_checked":True,
+            "fixed_projection_euler_count_identity_kernel_checked":True,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity proofs establish reachability equivalence and distinct label counts for encoded vertices; no formal homology quotient or rank theorem.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

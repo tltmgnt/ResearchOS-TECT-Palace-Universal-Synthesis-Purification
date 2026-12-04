@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),32)
+        self.assertEqual(len(names),46)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -99,6 +99,9 @@ class GraphContractTests(unittest.TestCase):
             parts.append(endpoint)
             connectivity,components=formal.emit_connectivity(name,case)
             parts.append(connectivity)
+            homology,hdata=formal.emit_homology(name,case,components)
+            parts.append(homology)
+            names.extend("Palace.FullProjection."+name+s for s in ("_homology_word_identification","_homology_alphabet","_homology_root_section","_homology_euler"))
             names.extend("Palace.FullProjection."+name+s for s in ("_components_partition","_components_count"))
             names.extend("Palace.FullProjection."+name+s for s in ("_trace_covered_zero","_trace_endpoint_rows","_trace_endpoint_covered_zero"))
         parts.append("end Palace.FullProjection")
@@ -160,6 +163,47 @@ class GraphContractTests(unittest.TestCase):
             if not expected:
                 self.assertIn("error:",run.stdout+run.stderr)
 
+    def test_homology_counts_include_negative_euler(self):
+        for edges,expected in (([[0,1],[1,2],[3,4]],3),
+                               ([list(e) for e in combinations(range(6),2)],-9)):
+            case={"vertices":list(range(6)),"edges":edges,
+                  "certificate":witnesses.make_certificate(6,edges)}
+            components=formal.connectivity_data(case)
+            code,data=formal.emit_homology("full_graph",case,components)
+            self.assertEqual(data["euler_characteristic"],expected)
+            self.assertEqual(data["component_count"]-data["chord_count"],expected)
+            self.assertIn("Int.ofNat",code)
+            self.assertEqual(sorted(data["root_alphabet"]),components["roots"])
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_actual_word_relation_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem wordMoveControl : WordEq [(0,1)] [0] [1] :=
+  WordEq.move [] (List.Mem.head [])
+theorem wordCancelControl : WordEq [] [1,1] [] :=
+  WordEq.cancel 1 []
+theorem distinctRootWords : ¬ WordEq [] [0] [1] := by
+  intro h
+  have compatible : ∀ a b : Nat, (a,b) ∈ ([] : List (Nat × Nat)) → (a == 0) = (b == 0) := by
+    intro a b hm
+    cases hm
+  have hp := wordParityInvariant (fun v => v == 0) compatible h
+  have bad : true = false := hp
+  cases bad
+#print axioms wordMoveControl
+#print axioms wordCancelControl
+#print axioms distinctRootWords
+"""
+        path=self.root/"WordControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["wordMoveControl","wordCancelControl","distinctRootWords"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -171,7 +215,9 @@ class GraphContractTests(unittest.TestCase):
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),32)
+        self.assertEqual(len(report["theorem_names"]),46)
+        self.assertTrue(report["h0_word_relation_identification_kernel_checked"])
+        self.assertTrue(report["fixed_projection_euler_count_identity_kernel_checked"])
         self.assertTrue(report["fixed_projection_connectivity_partition_kernel_checked"])
         self.assertTrue(report["fixed_projection_distinct_label_count_kernel_checked"])
         self.assertTrue(report["fixed_projection_endpoint_rows_kernel_checked"])
