@@ -1657,7 +1657,8 @@ theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact ⟨fun h => h,fun h => h⟩
   | cons b rest ih =>
-    unfold uniqueValues
+    rw [uniqueValues]
+    unfold insertUnique
     cases memberDecision eqD b (uniqueValues eqD rest) with
     | isTrue hb =>
       constructor
@@ -1683,7 +1684,8 @@ theorem uniqueValuesDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact DistinctList.nil
   | cons a rest ih =>
-    unfold uniqueValues
+    rw [uniqueValues]
+    unfold insertUnique
     cases memberDecision eqD a (uniqueValues eqD rest) with
     | isTrue _ => exact ih
     | isFalse h => exact DistinctList.cons h ih
@@ -2008,7 +2010,10 @@ theorem greedyBasisCover {A : Type} (eqD : (a b : A) → Decidable (a = b))
     change DistinctList (basisValues add zero bs) at hd
     change (∀ a, a ∈ basisValues add zero bs → p a) at hp
     change (∀ a, a ∈ rest → a ∈ basisValues add zero bs) at hcover
-    unfold greedyBasis
+    have step : greedyBasis eqD add zero (v :: rest) =
+        (match memberDecision eqD v (basisValues add zero bs) with
+         | isTrue _ => bs | isFalse _ => v :: bs) := rfl
+    rw [step]
     cases memberDecision eqD v (basisValues add zero bs) with
     | isTrue hv =>
       refine ⟨hd,hp,?_⟩
@@ -2243,9 +2248,13 @@ theorem fixedGreedyCover (n : Nat) (p : List Bool → Prop)
     change DistinctList (basisValues xorVector z bs) at hd
     change (∀ a, a ∈ basisValues xorVector z bs → p a) at hp
     change (∀ a, a ∈ rest → a ∈ basisValues xorVector z bs) at hcover
-    unfold greedyBasis
-    change DistinctList (basisValues xorVector z (match memberDecision vectorEquality v (basisValues xorVector z bs) with
-      | isTrue _ => bs | isFalse _ => v :: bs)) ∧ _
+    have step : greedyBasis vectorEquality xorVector z (v :: rest) =
+        (match memberDecision vectorEquality v (basisValues xorVector z bs) with
+         | isTrue _ => bs | isFalse _ => v :: bs) := rfl
+    change DistinctList (basisValues xorVector z (greedyBasis vectorEquality xorVector z (v :: rest))) ∧
+      (∀ a, a ∈ basisValues xorVector z (greedyBasis vectorEquality xorVector z (v :: rest)) → p a) ∧
+      (∀ a, a ∈ v :: rest → a ∈ basisValues xorVector z (greedyBasis vectorEquality xorVector z (v :: rest)))
+    rw [step]
     cases memberDecision vectorEquality v (basisValues xorVector z bs) with
     | isTrue hv =>
       refine ⟨hd,hp,?_⟩
@@ -2398,7 +2407,8 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
       cases h
       exact ⟨fun h => h,fun h => h⟩
     | false =>
-      rw [if_pos hb] at h
+      have hn : ¬ bitAt j row = true := by rw [hb]; decide
+      rw [if_neg hn] at h
       cases hp : takePivot j rest with
       | none => rw [hp] at h; cases h
       | some pair =>
@@ -2433,7 +2443,8 @@ theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
       cases h
       exact hb
     | false =>
-      rw [if_pos hb] at h
+      have hn : ¬ bitAt j row = true := by rw [hb]; decide
+      rw [if_neg hn] at h
       cases hp : takePivot j rest with
       | none => rw [hp] at h; cases h
       | some pair =>

@@ -166,3 +166,5 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 [Phase XXXVII](docs/FIXED_VECTOR_BASIS.md) proposes RC21: fixed-length XOR subset-sum closure and exactness of the executable image/kernel bases, yielding unconditional finite matrix rank–nullity in the specified subset-sum basis sense. Lean acceptance is required; efficient elimination, general vector-space dimension library integration and independent review remain outstanding.
 
 [Phase XXXVIII](docs/GAUSSIAN_ELIMINATION.md) proposes RC22: scheduled Boolean row elimination with kernel preservation and local pivot-bit clearing, plus a separate bounded packed-bit Python RREF certificate and exhaustive small-matrix tests. Lean acceptance and the formal refinement between implementations remain outstanding.
+
+[Phase XXXIX](docs/LEAN_STABILIZATION.md) proposes RC23: repairs for the logged inherited Lean elaboration failures and the false pivot branch, with a standalone axiom-checked contract preflight. No new theorem declarations or reduced audit scope. Current-head kernel acceptance remains mandatory.

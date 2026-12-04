@@ -1,0 +1,31 @@
+name: Standalone Lean contract preflight
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Obtain version-pinned Lean release
+        run: |
+          curl --fail --location --retry 3 --max-time 300 https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          sha256sum "$RUNNER_TEMP/lean.tar.zst"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          echo "PALACE_LEAN=$RUNNER_TEMP/lean-4.14.0-linux/bin/lean" >> "$GITHUB_ENV"
+      - name: Check standalone abstract contract and axiom inventory
+        run: |
+          set -o pipefail
+          python -m contract_preflight --lean "$PALACE_LEAN" 2>&1 | tee contract-preflight.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contract-preflight-log
+          path: contract-preflight.log
+          if-no-files-found: ignore
