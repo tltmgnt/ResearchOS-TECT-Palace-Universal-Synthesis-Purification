@@ -11,6 +11,7 @@ import graph_witnesses as witnesses
 import matrix_certificates
 import chain_certificates
 import complex_certificates
+import homology_maps
 import palace
 
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
@@ -133,7 +134,13 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.certifiedHomologyDimension",
             "Palace.GraphContract.sumSwapMiddle",
             "Palace.GraphContract.rankBalancedEuler",
-            "Palace.GraphContract.finiteEulerPoincare"]
+            "Palace.GraphContract.finiteEulerPoincare",
+            "Palace.GraphContract.homologyCoordinateAdd",
+            "Palace.GraphContract.chainMapPreservesCycle",
+            "Palace.GraphContract.chainMapPreservesBoundary",
+            "Palace.GraphContract.homologyMapClassInvariant",
+            "Palace.GraphContract.homologyMapOnCycle",
+            "Palace.GraphContract.inducedMapComposition"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -1111,6 +1118,49 @@ def emit_complex_fixture(name,dimensions,maps):
     names.append(prefix+"_euler")
     return "\n".join(body),names,data
 
+def emit_persistence_fixture():
+    stages,links=homology_maps.fixture()
+    data=homology_maps.persistence(stages,links)
+    ns="Palace.GraphContract.";comp=ns+"composeRows "
+    names=[];body=[]
+    def define(name,mat):
+        body.append("def "+name+" : List (List Bool) := "+bool_matrix(mat))
+        return name
+    def fact(name,statement):
+        body.append("theorem "+name+" : "+statement+" := rfl")
+        names.append(name)
+    def prod(w,a,b):
+        return comp+str(w)+" "+a+" "+b
+    for i,(dims,maps) in enumerate(stages):
+        for k,mat in enumerate(maps,1):
+            define(f"persist_d_{i}_{k}",mat)
+    for i,f in enumerate(links):
+        sc=data["steps"][i]["source"];tc=data["steps"][i]["target"]
+        for k,mat in enumerate(f):
+            m=stages[i][0][k];h=sc["betti"][k]
+            a=define(f"persist_f_{i}_{k}",mat)
+            j=define(f"persist_j_{i}_{k}",sc["degrees"][k]["representatives"])
+            q=define(f"persist_q_{i}_{k}",tc["degrees"][k]["quotient_coordinates"])
+            z=define(f"persist_z_{i}_{k}",sc["degrees"][k]["cycle_split"]["kernel"])
+            qs=define(f"persist_qs_{i}_{k}",sc["degrees"][k]["quotient_coordinates"])
+            u=define(f"persist_h_{i}_{k}",data["steps"][i]["induced"][k])
+            zdim=sc["degrees"][k]["cycle_split"]["nullity"]
+            fact(f"persist_induced_{i}_{k}",prod(h,q,"("+prod(h,a,j)+")")+" = "+u)
+            fact(f"persist_cycle_factor_{i}_{k}",prod(zdim,q,"("+prod(zdim,a,z)+")")+
+                 " = "+prod(zdim,u,"("+prod(zdim,qs,z)+")"))
+            if k:
+                fact(f"persist_commute_{i}_{k}",prod(m,f"persist_d_{i+1}_{k}",a)+
+                     " = "+prod(m,f"persist_f_{i}_{k-1}",f"persist_d_{i}_{k}"))
+    composed=[matrix_certificates._multiply(u,v,stages[0][0][k])
+              for k,(u,v) in enumerate(zip(links[1],links[0]))]
+    direct=homology_maps.build(stages[0],stages[2],composed)
+    for k,mat in enumerate(direct["induced"]):
+        h=data["betti"][0][k]
+        u=define(f"persist_direct_{k}",mat)
+        fact(f"persist_composition_{k}",prod(h,f"persist_h_1_{k}",f"persist_h_0_{k}")+" = "+u)
+    return "\n".join(body),names,{"stages":stages,"links":links,"certificate":data,
+        "direct_composite":direct["induced"]}
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -1200,12 +1250,16 @@ def source_for(snapshots):
         names.extend("Palace.FullProjection."+n for n in local)
         complex_cases[name]={"dimensions":dimensions,"maps":maps,"certificate":data,
                              "certificate_sha256":palace.digest(palace.encode(data))}
+    code,local,persistence_case=emit_persistence_fixture()
+    parts.append(code)
+    names.extend("Palace.FullProjection."+n for n in local)
     parts.append("end Palace.FullProjection")
     parts.extend("#print axioms "+n for n in names if n not in ABSTRACT)
     code=("\n".join(parts)+"\n").encode()
     palace.require(len(code)<=500000,"generated source too large")
     return code,names,{"graph_witnesses_sha256":palace.digest(raw),"cases":cases,
-                      "abstract_contract_sha256":palace.digest(contract.encode()),"chain_cases":chain_cases,"complex_cases":complex_cases}
+                      "abstract_contract_sha256":palace.digest(contract.encode()),"chain_cases":chain_cases,"complex_cases":complex_cases,"persistence_case":persistence_case,
+                      "persistence_sha256":palace.digest(palace.encode(persistence_case))}
 
 def parse_axioms(output,names):
     result={}
@@ -1289,6 +1343,9 @@ def build(snapshots,lean):
             "conditional_homology_dimension_kernel_checked":True,
             "general_finite_rank_balance_euler_kernel_checked":True,
             "fixed_finite_complex_euler_kernel_checked":True,
+            "conditional_induced_homology_map_kernel_checked":True,
+            "fixed_persistence_map_identities_kernel_checked":True,
+            "general_persistence_barcode_kernel_checked":False,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,
