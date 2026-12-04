@@ -166,3 +166,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Read-only laboratory evidence interoperability
 
 [Phase XXXVII](docs/LAB_EVIDENCE_INTEROPERABILITY.md) adds a provisional RC21 synthetic measurement intake, declared calibration window and unit checks, uncertainty metadata, deterministic replay, offline reporting and an inconclusive Palace evidence adapter. Development proceeds separately from outstanding RC20 verification; no physical laboratory integration, scientific acceptance or release approval is provided.
+
+## Supervised read-only digital shadow laboratory
+
+[Phase XXXVIII](docs/DIGITAL_SHADOW_LAB.md) adds provisional RC22 offline synthetic snapshot comparison, source-bound open review queues, per-snapshot RC21/Palace evidence bundles, and deterministic replay. No live telemetry, physical model, instrument access, approval, or automatic closure. Inherited RC20 formal verification remains a separate gate.
