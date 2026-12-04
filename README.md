@@ -162,3 +162,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 [Phase XXXV](docs/MATRIX_WITNESS_GENERATION.md) adds constructive exact image/kernel enumeration and deterministic preimage representatives for arbitrary finite Boolean matrix actions, with symbolic fixed-graph count certificates in RC19. RC18's failed basis proof is corrected but unconfirmed; general rank-nullity and independent validation remain open.
 
 [Phase XXXVI](docs/MATRIX_RANK_NULLITY.md) proposes RC20: unconditional finite matrix fiber cardinality, conditional exact subset-sum basis dimension balance, and executable tail-first greedy basis generation with a generic correctness theorem under explicit additive laws. Current-head Lean verification is required; arbitrary-matrix basis correctness and efficient elimination refinement remain open.
+
+## Read-only laboratory evidence interoperability
+
+[Phase XXXVII](docs/LAB_EVIDENCE_INTEROPERABILITY.md) adds a provisional RC21 synthetic measurement intake, declared calibration window and unit checks, uncertainty metadata, deterministic replay, offline reporting and an inconclusive Palace evidence adapter. Development proceeds separately from outstanding RC20 verification; no physical laboratory integration, scientific acceptance or release approval is provided.
