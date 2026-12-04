@@ -86,7 +86,16 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.generatedRepresentative",
             "Palace.GraphContract.matrixImageListingExact",
             "Palace.GraphContract.matrixKernelListingExact",
-            "Palace.GraphContract.matrixRepresentativeExact"]
+            "Palace.GraphContract.matrixRepresentativeExact",
+            "Palace.GraphContract.fixedXorLength",
+            "Palace.GraphContract.fixedXorCancel",
+            "Palace.GraphContract.fixedXorSelf",
+            "Palace.GraphContract.matrixFiberListingExact",
+            "Palace.GraphContract.matrixFiberCardinality",
+            "Palace.GraphContract.matrixAnyListingCardinality",
+            "Palace.GraphContract.matrixBasisRankNullity",
+            "Palace.GraphContract.greedyBasisCover",
+            "Palace.GraphContract.greedyBasisExact"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -1024,6 +1033,9 @@ def build(snapshots,lean):
             "fixed_projection_direct_sum_matrix_identities_kernel_checked":True,
             "conditional_split_pair_uniqueness_kernel_checked":True,
             "general_rank_nullity_kernel_checked":False,
+            "arbitrary_boolean_matrix_fiber_cardinality_kernel_checked":True,
+            "conditional_matrix_subset_sum_rank_nullity_kernel_checked":True,
+            "conditional_executable_greedy_basis_kernel_checked":True,
             "fixed_projection_kernel_image_unique_coordinates_kernel_checked":True,
             "finite_boolean_vector_exact_listing_kernel_checked":True,
             "fixed_projection_kernel_image_exact_listings_kernel_checked":True,
@@ -1046,7 +1058,7 @@ def build(snapshots,lean):
             "general_column_product_row_product_equivalence_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. A general conditional fiber-listing theorem covers exponent-two additive maps with explicit representatives and exact image/kernel listings; the fixed coordinate product listing and Euler balance are instantiated separately. Exact finite listings of the same predicate have equal length; the conditional fiber cardinality theorem and fixed projection counts now hold for any exact listings of the specified predicates. A conditional finite subset-sum basis existence and dimension uniqueness theorem is proved for explicit additive laws, membership decisions and exact finite listings. The separate Python greedy elimination is not formally refined to the Lean construction. Arbitrary finite Boolean matrix actions now have constructive exact image and kernel listings and a deterministic image representative; fixed generated counts are proved symbolically without evaluating large listings. General vector-space library dimension and unconditional arbitrary-map rank-nullity are not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. A general conditional fiber-listing theorem covers exponent-two additive maps with explicit representatives and exact image/kernel listings; the fixed coordinate product listing and Euler balance are instantiated separately. Exact finite listings of the same predicate have equal length; the conditional fiber cardinality theorem and fixed projection counts now hold for any exact listings of the specified predicates. A conditional finite subset-sum basis existence and dimension uniqueness theorem is proved for explicit additive laws, membership decisions and exact finite listings. The separate Python greedy elimination is not formally refined to the Lean construction. Arbitrary finite Boolean matrix actions now have constructive exact image and kernel listings and a deterministic image representative; fixed generated counts are proved symbolically without evaluating large listings. Arbitrary Boolean matrix image/kernel cardinality and conditional exact subset-sum basis length balance are checked; the generic executable greedy basis theorem still requires global additive laws. Arbitrary matrix basis correctness and general vector-space library dimension are not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})
