@@ -2634,6 +2634,77 @@ theorem finiteEulerPoincare {ns bs : List Nat} (balance : RankBalanced 0 ns bs) 
       (paritySums ns).2+(paritySums bs).1 :=
   rankBalancedEuler balance
 
+
+-- Quotient coordinates implement addition and transport without quotient axioms.
+theorem homologyCoordinateAdd (q : List (List Bool)) (x y : List Bool) :
+    matrixApply q (xorVector x y) = xorVector (matrixApply q x) (matrixApply q y) :=
+  matrixApplyAdd q x y
+
+theorem chainMapPreservesCycle (m : Nat) (a atgt f lower : List (List Bool))
+    (height : lower.length = atgt.length)
+    (commutes : composeRows m atgt f = composeRows m lower a)
+    (x : List Bool) (cycle : matrixApply a x = List.replicate a.length false) :
+    matrixApply atgt (matrixApply f x) = List.replicate atgt.length false := by
+  have he := certifiedCompositionAction m atgt f (composeRows m lower a) commutes x
+  exact he.trans ((composeRowsAction m lower a x).trans
+    ((congrArg (matrixApply lower) cycle).trans ((matrixApplyZero lower a.length).trans
+      (congrArg (fun n => List.replicate n false) height))))
+
+theorem chainMapPreservesBoundary (m p : Nat) (d dtgt f upper : List (List Bool))
+    (upperHeight : upper.length = p)
+    (commutes : composeRows m f d = composeRows m dtgt upper)
+    (x : List Bool) (boundary : ∃ v : List Bool, matrixApply d v = x) :
+    ∃ v : List Bool, v.length = p ∧ matrixApply dtgt v = matrixApply f x := by
+  obtain ⟨v,he⟩ := boundary
+  exact ⟨matrixApply upper v,(matrixApplyLength upper v).trans upperHeight,
+    (composeRowsAction m dtgt upper v).symm.trans
+      ((certifiedCompositionAction m f d (composeRows m dtgt upper) commutes v).symm.trans
+        (congrArg (matrixApply f) he))⟩
+
+theorem homologyMapClassInvariant (f d q : List (List Bool))
+    (kills : ∀ v, matrixApply q (matrixApply f (matrixApply d v)) =
+      List.replicate q.length false)
+    (x y : List Bool) (same : ∃ v : List Bool, matrixApply d v = xorVector x y) :
+    matrixApply q (matrixApply f x) = matrixApply q (matrixApply f y) := by
+  obtain ⟨v,he⟩ := same
+  have hz := (congrArg (fun t => matrixApply q (matrixApply f t)) he).symm.trans (kills v)
+  rw [composeApplyAdd] at hz
+  have hx := matrixApplyLength q (matrixApply f x)
+  have hy := matrixApplyLength q (matrixApply f y)
+  have eqz := xorVectorEqZeroFixed _ _ (hx.trans hy.symm)
+  rw [hy] at eqz
+  exact eqz.1 hz
+
+theorem homologyMapOnCycle (m h : Nat) (a d j q l g f qtgt : List (List Bool))
+    (hd : d.length = m) (hj : j.length = m) (hg : g.length = m)
+    (split : matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+      (composeRows m g a) = recursiveIdentity m)
+    (kills : ∀ v, matrixApply qtgt (matrixApply f (matrixApply d v)) =
+      List.replicate qtgt.length false)
+    (x : List Bool) (hx : x.length = m)
+    (cycle : matrixApply a x = List.replicate a.length false) :
+    matrixApply qtgt (matrixApply f x) =
+      matrixApply (composeRows h qtgt (composeRows h f j)) (matrixApply q x) := by
+  have dec := certifiedCycleDecomposition m a d j q l g hd hj hg split x hx cycle
+  have read := (congrArg (fun t => matrixApply qtgt (matrixApply f t)) dec).symm
+  rw [composeApplyAdd, kills] at read
+  have len := matrixApplyLength qtgt (matrixApply f (matrixApply j (matrixApply q x)))
+  have zero := zeroVectorLeft (matrixApply qtgt (matrixApply f (matrixApply j (matrixApply q x))))
+  rw [len] at zero
+  exact read.trans (zero.trans ((composeRowsAction h qtgt (composeRows h f j) (matrixApply q x)).trans
+    (congrArg (matrixApply qtgt) (composeRowsAction h f j (matrixApply q x)))).symm)
+
+-- Composition follows once the second induced action is known on all cycles
+-- and the first representative is mapped into that cycle predicate.
+theorem inducedMapComposition (X Y Z U V W : Type)
+    (cycle : Y → Prop) (j : U → X) (f : X → Y) (g : Y → Z)
+    (q : Y → V) (r : Z → W) (first : U → V) (second : V → W)
+    (mapsCycle : ∀ u, cycle (f (j u)))
+    (firstLaw : ∀ u, first u = q (f (j u)))
+    (secondLaw : ∀ y, cycle y → second (q y) = r (g y))
+    (u : U) : second (first u) = r (g (f (j u))) :=
+  (congrArg second (firstLaw u)).trans (secondLaw (f (j u)) (mapsCycle u))
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2807,3 +2878,10 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.sumSwapMiddle
 #print axioms Palace.GraphContract.rankBalancedEuler
 #print axioms Palace.GraphContract.finiteEulerPoincare
+
+#print axioms Palace.GraphContract.homologyCoordinateAdd
+#print axioms Palace.GraphContract.chainMapPreservesCycle
+#print axioms Palace.GraphContract.chainMapPreservesBoundary
+#print axioms Palace.GraphContract.homologyMapClassInvariant
+#print axioms Palace.GraphContract.homologyMapOnCycle
+#print axioms Palace.GraphContract.inducedMapComposition
