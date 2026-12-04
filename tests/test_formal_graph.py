@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),361)
+        self.assertEqual(len(names),402)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -891,7 +891,14 @@ theorem noninjectiveMatrixBasisControl :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),361)
+        self.assertEqual(len(report["theorem_names"]),402)
+        self.assertTrue(report["general_rectangular_rank_grid_inversion_kernel_checked"])
+        self.assertTrue(report["fixed_interval_rank_reconstruction_kernel_checked"])
+        self.assertFalse(report["interval_module_basis_isomorphism_kernel_checked"])
+        self.assertEqual(report["interval_case"]["intervals"],[
+            {"degree":0,"birth":0,"last":2,"multiplicity":1},
+            {"degree":1,"birth":0,"last":0,"multiplicity":1},
+            {"degree":2,"birth":2,"last":2,"multiplicity":1}])
         self.assertTrue(report["conditional_induced_homology_map_kernel_checked"])
         self.assertTrue(report["fixed_persistence_map_identities_kernel_checked"])
         self.assertFalse(report["general_persistence_barcode_kernel_checked"])

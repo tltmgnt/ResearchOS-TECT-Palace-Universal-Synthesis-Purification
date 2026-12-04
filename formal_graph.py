@@ -12,6 +12,7 @@ import matrix_certificates
 import chain_certificates
 import complex_certificates
 import homology_maps
+import persistence_intervals
 import palace
 
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
@@ -140,7 +141,12 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.chainMapPreservesBoundary",
             "Palace.GraphContract.homologyMapClassInvariant",
             "Palace.GraphContract.homologyMapOnCycle",
-            "Palace.GraphContract.inducedMapComposition"]
+            "Palace.GraphContract.inducedMapComposition",
+            "Palace.GraphContract.rectangleRankZeroLeft",
+            "Palace.GraphContract.rectangleRankZeroRight",
+            "Palace.GraphContract.rectangleRankSquare",
+            "Palace.GraphContract.rectangleRankDeterminesCell",
+            "Palace.GraphContract.rectangleRankUnique"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -1161,6 +1167,40 @@ def emit_persistence_fixture():
     return "\n".join(body),names,{"stages":stages,"links":links,"certificate":data,
         "direct_composite":direct["induced"]}
 
+def emit_interval_fixture(persistence_case):
+    p=persistence_case["certificate"]
+    intervals=persistence_intervals.reconstruct(p["betti"],p["rank_table"])
+    n=len(p["betti"]);d=len(p["betti"][0])
+    ranks={(row["start"],row["end"]):row["ranks"] for row in p["rank_table"]}
+    ns="Palace.GraphContract."
+    body=[];names=[]
+    def fact(name,statement,proof):
+        body.append("theorem "+name+" : "+statement+" := "+proof)
+        names.append(name)
+    def rho(k,i,j):
+        return 0 if i<0 or j>=n else ranks[i,j][k]
+    for k in range(d):
+        cell=f"barcode_cell_{k}"
+        body.append("def "+cell+" : Nat → Nat → Nat")
+        for row in intervals:
+            if row["degree"]==k:
+                body.append("  | "+str(row["birth"])+", "+str(n-1-row["last"])+" => "+str(row["multiplicity"]))
+        body.append("  | _, _ => 0")
+        for i in range(n):
+            for j in range(i,n):
+                r=rho(k,i,j)
+                suffix=f"{k}_{i}_{j}"
+                fact("barcode_rank_"+suffix,
+                     ns+"rectangleRank "+cell+" "+str(i+1)+" "+str(n-j)+" = "+str(r),"rfl")
+                fact("barcode_square_"+suffix,
+                     str(r)+" + "+str(rho(k,i-1,j+1))+" = "+
+                     str(rho(k,i-1,j))+" + "+str(rho(k,i,j+1))+" + "+
+                     cell+" "+str(i)+" "+str(n-1-j),
+                     ns+"rectangleRankSquare "+cell+" "+str(i)+" "+str(n-1-j))
+    return "\n".join(body),names,{"intervals":intervals,
+        "endpoint_convention":"closed_discrete_observation_window",
+        "rank_roundtrip_checked":True,"interval_basis_isomorphism_checked":False}
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -1253,13 +1293,17 @@ def source_for(snapshots):
     code,local,persistence_case=emit_persistence_fixture()
     parts.append(code)
     names.extend("Palace.FullProjection."+n for n in local)
+    code,local,interval_case=emit_interval_fixture(persistence_case)
+    parts.append(code)
+    names.extend("Palace.FullProjection."+n for n in local)
     parts.append("end Palace.FullProjection")
     parts.extend("#print axioms "+n for n in names if n not in ABSTRACT)
     code=("\n".join(parts)+"\n").encode()
     palace.require(len(code)<=500000,"generated source too large")
     return code,names,{"graph_witnesses_sha256":palace.digest(raw),"cases":cases,
                       "abstract_contract_sha256":palace.digest(contract.encode()),"chain_cases":chain_cases,"complex_cases":complex_cases,"persistence_case":persistence_case,
-                      "persistence_sha256":palace.digest(palace.encode(persistence_case))}
+                      "persistence_sha256":palace.digest(palace.encode(persistence_case)),
+                      "interval_case":interval_case,"interval_sha256":palace.digest(palace.encode(interval_case))}
 
 def parse_axioms(output,names):
     result={}
@@ -1346,6 +1390,9 @@ def build(snapshots,lean):
             "conditional_induced_homology_map_kernel_checked":True,
             "fixed_persistence_map_identities_kernel_checked":True,
             "general_persistence_barcode_kernel_checked":False,
+            "general_rectangular_rank_grid_inversion_kernel_checked":True,
+            "fixed_interval_rank_reconstruction_kernel_checked":True,
+            "interval_module_basis_isomorphism_kernel_checked":False,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,

@@ -184,3 +184,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Homology maps and finite persistence ranks
 
 [Phase XLI](docs/HOMOLOGY_MAPS.md) adds explicit commuting chain maps, conditional class-coordinate transport, and deterministic finite persistence rank replay in RC25. RC21 passed all eight workflows; current RC25 acceptance is mandatory. General quotient-space and barcode classification theorems, algorithm refinement and independent scientific validation remain open.
+
+## Persistence interval rank reconstruction
+
+[Phase XLII](docs/PERSISTENCE_INTERVALS.md) adds finite forward persistence interval multiplicity reconstruction, independent rank-coverage checking and formal rectangular rank-grid identities in RC26. RC21 remains the confirmed baseline at authoring; corrected RC23–RC25 and RC26 require fresh kernel acceptance. Rank-equivalent interval summaries do not certify interval-module basis isomorphisms or physical behavior.
