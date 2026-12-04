@@ -174,3 +174,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Synthetic credential-bound supervision and custody
 
 [Phase XXXIX](docs/EVIDENCE_CUSTODY.md) adds provisional RC23 test-key HMAC event authentication, role-scoped snapshot custody and two-party handoffs, finding-bound review declarations, retained checkpoint comparison and deterministic nested shadow replay. Public fixture credentials do not authenticate real people; all findings remain open and authorization NONE.
+
+## Asymmetric evidence trust
+
+[Phase XL](docs/ASYMMETRIC_TRUST.md) adds provisional RC24 OpenSSL Ed25519 signatures, distinct synthetic authority and witness roles, signed revocation snapshots, independently retained checkpoint pins and deterministic nested replay. Public fixture seeds do not authenticate actual people. RC24 requires OpenSSL 3.x; no scientific or operational acceptance is provided.

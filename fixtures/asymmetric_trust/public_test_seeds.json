@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "basis": "synthetic",
+  "actors": [
+    {
+      "id": "demo-a",
+      "role": "custodian",
+      "public_test_seed_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "demo-b",
+      "role": "custodian",
+      "public_test_seed_hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "id": "demo-reviewer",
+      "role": "reviewer",
+      "public_test_seed_hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "id": "demo-retired",
+      "role": "reviewer",
+      "public_test_seed_hex": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "id": "demo-authority",
+      "role": "revocation_authority",
+      "public_test_seed_hex": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    {
+      "id": "demo-witness",
+      "role": "checkpoint_witness",
+      "public_test_seed_hex": "6666666666666666666666666666666666666666666666666666666666666666"
+    }
+  ]
+}
