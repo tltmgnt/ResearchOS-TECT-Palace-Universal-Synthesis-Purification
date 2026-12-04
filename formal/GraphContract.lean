@@ -2358,7 +2358,7 @@ theorem rowAddZero (a b : List Bool) (rest : List (List Bool)) (x : List Bool) :
   rw [dotAddLeft]
   constructor
   · intro h
-    exact ⟨h.1,by rw [h.1,h.2.1]; rfl,h.2.2⟩
+    exact ⟨h.1,by rw [h.1,h.2.1],h.2.2⟩
   · intro h
     have hb := h.2.1
     rw [h.1,xorRightZero] at hb
@@ -2394,11 +2394,11 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
     unfold takePivot at h
     cases hb : bitAt j row with
     | true =>
-      simp [hb] at h
+      rw [if_pos hb] at h
       cases h
       exact ⟨fun h => h,fun h => h⟩
     | false =>
-      simp [hb] at h
+      rw [if_pos hb] at h
       cases hp : takePivot j rest with
       | none => rw [hp] at h; cases h
       | some pair =>
@@ -2429,11 +2429,11 @@ theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
     unfold takePivot at h
     cases hb : bitAt j row with
     | true =>
-      simp [hb] at h
+      rw [if_pos hb] at h
       cases h
       exact hb
     | false =>
-      simp [hb] at h
+      rw [if_pos hb] at h
       cases hp : takePivot j rest with
       | none => rw [hp] at h; cases h
       | some pair =>
