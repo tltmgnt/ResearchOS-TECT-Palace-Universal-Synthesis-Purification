@@ -168,3 +168,5 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 [Phase XXXVIII](docs/GAUSSIAN_ELIMINATION.md) proposes RC22: scheduled Boolean row elimination with kernel preservation and local pivot-bit clearing, plus a separate bounded packed-bit Python RREF certificate and exhaustive small-matrix tests. Lean acceptance and the formal refinement between implementations remain outstanding.
 
 [Phase XXXIX](docs/LEAN_STABILIZATION.md) proposes RC23: repairs for the logged inherited Lean elaboration failures and the false pivot branch, with a standalone axiom-checked contract preflight. No new theorem declarations or reduced audit scope. Current-head kernel acceptance remains mandatory.
+
+[Phase XL](docs/KERNEL_RECOVERY.md) records the RC24 corrective candidate: RC21 diagnostic-driven proof repairs, exact standalone axiom-directive inventory checks, and complete full-projection compiler diagnostics. No new theorem declarations; all existing acceptance gates remain mandatory.
