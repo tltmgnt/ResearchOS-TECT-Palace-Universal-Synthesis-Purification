@@ -170,3 +170,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Supervised read-only digital shadow laboratory
 
 [Phase XXXVIII](docs/DIGITAL_SHADOW_LAB.md) adds provisional RC22 offline synthetic snapshot comparison, source-bound open review queues, per-snapshot RC21/Palace evidence bundles, and deterministic replay. No live telemetry, physical model, instrument access, approval, or automatic closure. Inherited RC20 formal verification remains a separate gate.
+
+## Synthetic credential-bound supervision and custody
+
+[Phase XXXIX](docs/EVIDENCE_CUSTODY.md) adds provisional RC23 test-key HMAC event authentication, role-scoped snapshot custody and two-party handoffs, finding-bound review declarations, retained checkpoint comparison and deterministic nested shadow replay. Public fixture credentials do not authenticate real people; all findings remain open and authorization NONE.
