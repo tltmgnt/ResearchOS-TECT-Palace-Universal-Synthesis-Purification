@@ -2418,6 +2418,8 @@ theorem certifiedCycleDecomposition (m : Nat) (a d j q l g : List (List Bool))
     (cycle : matrixApply a x = List.replicate a.length false) :
     xorVector (matrixApply d (matrixApply l x)) (matrixApply j (matrixApply q x)) = x := by
   have hs := congrArg (fun mat => matrixApply mat x) split
+  change matrixApply (matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+    (composeRows m g a)) x = matrixApply (recursiveIdentity m) x at hs
   rw [matrixXorAction, matrixXorAction, composeRowsAction, composeRowsAction, composeRowsAction] at hs
   have hz : matrixApply g (matrixApply a x) = List.replicate m false :=
     (congrArg (matrixApply g) cycle).trans ((matrixApplyZero g a.length).trans
@@ -2668,6 +2670,7 @@ theorem homologyMapClassInvariant (f d q : List (List Bool))
     matrixApply q (matrixApply f x) = matrixApply q (matrixApply f y) := by
   obtain ⟨v,he⟩ := same
   have hz := (congrArg (fun t => matrixApply q (matrixApply f t)) he).symm.trans (kills v)
+  change matrixApply q (matrixApply f (xorVector x y)) = List.replicate q.length false at hz
   rw [composeApplyAdd] at hz
   have hx := matrixApplyLength q (matrixApply f x)
   have hy := matrixApplyLength q (matrixApply f y)
@@ -2687,6 +2690,9 @@ theorem homologyMapOnCycle (m h : Nat) (a d j q l g f qtgt : List (List Bool))
       matrixApply (composeRows h qtgt (composeRows h f j)) (matrixApply q x) := by
   have dec := certifiedCycleDecomposition m a d j q l g hd hj hg split x hx cycle
   have read := (congrArg (fun t => matrixApply qtgt (matrixApply f t)) dec).symm
+  change matrixApply qtgt (matrixApply f x) =
+    matrixApply qtgt (matrixApply f (xorVector (matrixApply d (matrixApply l x))
+      (matrixApply j (matrixApply q x)))) at read
   rw [composeApplyAdd, kills] at read
   have len := matrixApplyLength qtgt (matrixApply f (matrixApply j (matrixApply q x)))
   have zero := zeroVectorLeft (matrixApply qtgt (matrixApply f (matrixApply j (matrixApply q x))))
