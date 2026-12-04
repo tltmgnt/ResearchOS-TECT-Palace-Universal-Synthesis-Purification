@@ -136,3 +136,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Matrix composition and coordinate actions
 
 [Phase XXIX](docs/MATRIX_COMPOSITION.md) adds general row-combination composition, recursive identity action and concrete inverse-action and boundary-block proofs for the fixed synthetic projections in RC13. General column/row product equivalence, dimension theory and independent review remain outstanding.
+
+## Constructive kernel and image coordinates
+
+[Phase XXX](docs/KERNEL_IMAGE_COORDINATES.md) adds exact-length splitting, zero-padded block action and unique kernel/image coordinate certificates for the fixed synthetic boundary operators in RC14. General cardinality, dimension and arbitrary-map rank-nullity theorems remain open.

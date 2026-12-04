@@ -39,7 +39,10 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.dotZeroLeft","Palace.GraphContract.combineRowsAction",
             "Palace.GraphContract.composeRowsAction","Palace.GraphContract.paddedRowsAction",
             "Palace.GraphContract.recursiveIdentityAction","Palace.GraphContract.matrixApplyLength",
-            "Palace.GraphContract.inverseOnLengthInjective"]
+            "Palace.GraphContract.inverseOnLengthInjective",
+            "Palace.GraphContract.appendLengthReverse","Palace.GraphContract.splitAtLength",
+            "Palace.GraphContract.appendSplitUnique","Palace.GraphContract.dotPaddedBlock",
+            "Palace.GraphContract.matrixBlockAction"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -561,6 +564,84 @@ def emit_composition(name,case,rank):
                         "  ⟨"+ns+"matrixApplyLength "+e+" x, "+ns+"matrixApplyLength "+d+" x⟩"])
     return "\n".join(body)
 
+KERNEL_IMAGE_SUFFIXES=("_ki_boundary","_ki_basis_injective","_ki_zero",
+    "_ki_pair_unique","_ki_pair_exists","_ki_image_coordinates","_ki_kernel_coordinates")
+
+def emit_kernel_image(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    split=direct_sum_data(case,rank)
+    r=split["rank"];k=split["nullity"];m=len(case["edges"]);n=len(case["vertices"])
+    ns="Palace.GraphContract."
+    p=name+"_ki";apply=ns+"matrixApply "
+    a=name+"_rank_boundary_matrix";b=name+"_rank_basis_matrix";l=name+"_rank_left_inverse_matrix"
+    d=name+"_direct_decode_matrix";e=name+"_direct_encode_matrix"
+    comp=name+"_composition";zeroR="(List.replicate "+str(r)+" false)"
+    zeroN="(List.replicate "+str(n)+" false)"
+    shapeA="a.length = "+str(r);shapeB="b.length = "+str(k)
+    limits=["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in"]
+    term=ns+"UniformWidth.nil"
+    for _ in range(n):
+        term="("+ns+"UniformWidth.cons rfl "+term+")"
+    body=["def "+p+"_decode (a b : List Bool) : List Bool := "+apply+d+" (a ++ b)",
+          "theorem "+p+"_width : "+ns+"UniformWidth "+str(r)+" "+b+" := "+term]
+    body+=limits+["theorem "+p+"_boundary (a b : List Bool) (ha : "+shapeA+") :",
+        "    "+apply+a+" ("+p+"_decode a b) = "+apply+b+" a := by",
+        "  unfold "+p+"_decode",
+        "  rw ["+comp+"_boundary_action, "+name+"_direct_boundary_blocks.2]",
+        "  exact "+ns+"matrixBlockAction "+p+"_width a b "+str(k)+" ha"]
+    body+=limits+["theorem "+p+"_basis_injective (a c : List Bool)",
+        "    (ha : "+shapeA+") (hc : c.length = "+str(r)+")",
+        "    (h : "+apply+b+" a = "+apply+b+" c) : a = c :=",
+        "  "+ns+"inverseOnLengthInjective "+str(r)+" ("+apply+b+") ("+apply+l+")",
+        "    "+name+"_linear_left_on_vectors a c ha hc h"]
+    body+=limits+["theorem "+p+"_zero (a b : List Bool) (ha : "+shapeA+") :",
+        "    "+apply+a+" ("+p+"_decode a b) = "+zeroN+" ↔ a = "+zeroR+" := by",
+        "  rw ["+p+"_boundary a b ha]",
+        "  constructor",
+        "  · intro h",
+        "    exact "+p+"_basis_injective a "+zeroR+" ha rfl (h.trans (show "+apply+b+" "+zeroR+" = "+zeroN+" from rfl).symm)",
+        "  · intro h",
+        "    exact (congrArg ("+apply+b+") h).trans (show "+apply+b+" "+zeroR+" = "+zeroN+" from rfl)"]
+    body+=limits+["theorem "+p+"_pair_unique (a b c d : List Bool)",
+        "    (ha : "+shapeA+") (hb : "+shapeB+") (hc : c.length = "+str(r)+") (hd : d.length = "+str(k)+")",
+        "    (h : "+p+"_decode a b = "+p+"_decode c d) : a = c ∧ b = d := by",
+        "  have hab : (a ++ b).length = "+str(m)+" := by rw ["+ns+"appendLengthReverse, ha, hb]",
+        "  have hcd : (c ++ d).length = "+str(m)+" := by rw ["+ns+"appendLengthReverse, hc, hd]",
+        "  have he := "+ns+"inverseOnLengthInjective "+str(m)+" ("+apply+d+") ("+apply+e+")",
+        "    "+comp+"_encode_decode_action (a ++ b) (c ++ d) hab hcd h",
+        "  exact "+ns+"appendSplitUnique a b c d (ha.trans hc.symm) he"]
+    body+=limits+["theorem "+p+"_pair_exists (x : List Bool) (hx : x.length = "+str(m)+") :",
+        "    ∃ a b : List Bool, a.length = "+str(r)+" ∧ b.length = "+str(k)+" ∧ "+p+"_decode a b = x := by",
+        "  obtain ⟨a,b,ha,hb,he⟩ := "+ns+"splitAtLength "+str(r)+" "+str(k)+" ("+apply+e+" x) ("+comp+"_shapes x).1",
+        "  refine ⟨a,b,ha,hb,?_⟩",
+        "  unfold "+p+"_decode","  rw [he]","  exact "+comp+"_decode_encode_action x hx"]
+    body+=limits+["theorem "+p+"_image_coordinates (y : List Bool) :",
+        "    (∃ x : List Bool, x.length = "+str(m)+" ∧ "+apply+a+" x = y) ↔",
+        "    (∃ a : List Bool, a.length = "+str(r)+" ∧ "+apply+b+" a = y ∧",
+        "      ∀ c : List Bool, c.length = "+str(r)+" → "+apply+b+" c = y → a = c) := by",
+        "  constructor",
+        "  · intro h","    obtain ⟨x,hx,hy⟩ := h",
+        "    obtain ⟨a,b,ha,_hb,he⟩ := "+p+"_pair_exists x hx",
+        "    have hby : "+apply+b+" a = y := ("+p+"_boundary a b ha).symm.trans ((congrArg ("+apply+a+") he).trans hy)",
+        "    exact ⟨a,ha,hby,fun c hc hcy => "+p+"_basis_injective a c ha hc (hby.trans hcy.symm)⟩",
+        "  · intro h","    obtain ⟨a,ha,hy,_hu⟩ := h",
+        "    refine ⟨"+p+"_decode a (List.replicate "+str(k)+" false), ?_, ?_⟩",
+        "    · exact ("+comp+"_shapes (a ++ List.replicate "+str(k)+" false)).2",
+        "    · exact ("+p+"_boundary a (List.replicate "+str(k)+" false) ha).trans hy"]
+    body+=limits+["theorem "+p+"_kernel_coordinates (x : List Bool) (hx : x.length = "+str(m)+") :",
+        "    "+apply+a+" x = "+zeroN+" ↔",
+        "    (∃ b : List Bool, b.length = "+str(k)+" ∧ "+p+"_decode "+zeroR+" b = x ∧",
+        "      ∀ d : List Bool, d.length = "+str(k)+" → "+p+"_decode "+zeroR+" d = x → b = d) := by",
+        "  constructor","  · intro h",
+        "    obtain ⟨a,b,ha,hb,he⟩ := "+p+"_pair_exists x hx",
+        "    have hz : a = "+zeroR+" := ("+p+"_zero a b ha).1 ((congrArg ("+apply+a+") he).trans h)",
+        "    have hr : "+p+"_decode "+zeroR+" b = x := (congrArg (fun t => "+p+"_decode t b) hz).symm.trans he",
+        "    refine ⟨b,hb,hr,?_⟩","    intro d hd hdx",
+        "    exact ("+p+"_pair_unique "+zeroR+" b "+zeroR+" d rfl hb rfl hd (hr.trans hdx.symm)).2",
+        "  · intro h","    obtain ⟨b,_hb,he,_hu⟩ := h",
+        "    exact (congrArg ("+apply+a+") he).symm.trans (("+p+"_zero "+zeroR+" b rfl).2 rfl)"]
+    return "\n".join(body)
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -585,6 +666,8 @@ def source_for(snapshots):
         direct,direct_data=emit_direct_sum(name,case,rank_witness)
         parts.append(direct)
         parts.append(emit_composition(name,case,rank_witness))
+        parts.append(emit_kernel_image(name,case,rank_witness))
+        names.extend("Palace.FullProjection."+name+s for s in KERNEL_IMAGE_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in COMPOSITION_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in DIRECT_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in LINEAR_SUFFIXES)
@@ -667,13 +750,14 @@ def build(snapshots,lean):
             "fixed_projection_direct_sum_matrix_identities_kernel_checked":True,
             "conditional_split_pair_uniqueness_kernel_checked":True,
             "general_rank_nullity_kernel_checked":False,
+            "fixed_projection_kernel_image_unique_coordinates_kernel_checked":True,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,
             "general_column_product_row_product_equivalence_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; general vector-space dimension and rank-nullity are not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. General vector-space dimension and rank-nullity are not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),124)
+        self.assertEqual(len(names),143)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -107,6 +107,8 @@ class GraphContractTests(unittest.TestCase):
             direct,_=formal.emit_direct_sum(name,case,rank_witness)
             parts.append(direct)
             parts.append(formal.emit_composition(name,case,rank_witness))
+            parts.append(formal.emit_kernel_image(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.KERNEL_IMAGE_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.COMPOSITION_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.DIRECT_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.LINEAR_SUFFIXES)
@@ -375,6 +377,57 @@ theorem recursiveIdentityControl : recursiveIdentity 3 = identityMatrix 3 := rfl
         names=["rectangularAction","raggedAction","emptyComposition","recursiveIdentityControl"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    def test_unique_kernel_image_coordinates_small_graphs(self):
+        def apply(a,x):
+            return tuple(bool(sum(v and w for v,w in zip(row,x))%2) for row in a)
+        def vectors(n):
+            return [tuple(bool(mask & (1<<i)) for i in range(n)) for mask in range(1<<n)]
+        for edges in ([], [[0,1],[1,2]], [list(e) for e in combinations(range(4),2)]):
+            case={"vertices":list(range(4)),"edges":edges,
+                  "certificate":witnesses.make_certificate(4,edges)}
+            rank=formal.rank_data(case)
+            split=formal.direct_sum_data(case,rank)
+            r,k=split["rank"],split["nullity"]
+            xs=vectors(len(edges))
+            boundary={x:apply(rank["boundary"],x) for x in xs}
+            im=set(boundary.values())
+            ker={x for x,y in boundary.items() if not any(y)}
+            image_coords=[apply(rank["basis"],u) for u in vectors(r)]
+            kernel_coords=[apply(split["decode"],(False,)*r+v) for v in vectors(k)]
+            self.assertEqual(set(image_coords),im)
+            self.assertEqual(set(kernel_coords),ker)
+            self.assertEqual(len(set(image_coords)),len(image_coords))
+            self.assertEqual(len(set(kernel_coords)),len(kernel_coords))
+            self.assertEqual(len(xs),len(im)*len(ker))
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_split_and_block_action_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem splitControl :
+    ∃ a b : List Bool, a.length = 2 ∧ b.length = 1 ∧ a ++ b = [true,false,true] :=
+  splitAtLength 2 1 [true,false,true] rfl
+theorem splitEmptyControl :
+    ∃ a b : List Bool, a.length = 0 ∧ b.length = 0 ∧ a ++ b = [] :=
+  splitAtLength 0 0 [] rfl
+theorem paddedBlockControl (x y : List Bool) (h : x.length = 2) :
+    matrixApply [[true,false,false],[false,true,false]] (x ++ y) =
+      matrixApply [[true,false],[false,true]] x :=
+  matrixBlockAction (show UniformWidth 2 [[true,false],[false,true]] from
+    UniformWidth.cons rfl (UniformWidth.cons rfl UniformWidth.nil)) x y 1 h
+#print axioms splitControl
+#print axioms splitEmptyControl
+#print axioms paddedBlockControl
+"""
+        path=self.root/"KernelImageControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["splitControl","splitEmptyControl","paddedBlockControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -386,7 +439,8 @@ theorem recursiveIdentityControl : recursiveIdentity 3 = identityMatrix 3 := rfl
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),124)
+        self.assertEqual(len(report["theorem_names"]),143)
+        self.assertTrue(report["fixed_projection_kernel_image_unique_coordinates_kernel_checked"])
         self.assertTrue(report["general_row_composition_action_kernel_checked"])
         self.assertTrue(report["fixed_projection_coordinate_action_isomorphism_kernel_checked"])
         self.assertTrue(report["fixed_projection_boundary_block_action_kernel_checked"])

@@ -895,6 +895,78 @@ theorem inverseOnLengthInjective (n : Nat) (f g : List Bool → List Bool)
     (h : f x = f y) : x = y :=
   (inverse x hx).symm.trans ((congrArg g h).trans (inverse y hy))
 
+-- Coordinate concatenation and exact-length splitting.
+theorem appendLengthReverse (a b : List Bool) :
+    (a ++ b).length = b.length + a.length := by
+  induction a with
+  | nil => rfl
+  | cons x rest ih =>
+    exact congrArg Nat.succ ih
+
+theorem splitAtLength (r k : Nat) (x : List Bool) (h : x.length = k+r) :
+    ∃ a b : List Bool, a.length = r ∧ b.length = k ∧ a ++ b = x := by
+  induction r generalizing x with
+  | zero => exact ⟨[], x, rfl, h, rfl⟩
+  | succ r ih =>
+    cases x with
+    | nil => cases h
+    | cons v rest =>
+      obtain ⟨a,b,ha,hb,he⟩ := ih rest (Nat.succ.inj h)
+      exact ⟨v :: a,b,congrArg Nat.succ ha,hb,congrArg (List.cons v) he⟩
+
+theorem appendSplitUnique (a b c d : List Bool)
+    (shape : a.length = c.length) (h : a ++ b = c ++ d) :
+    a = c ∧ b = d := by
+  induction a generalizing c with
+  | nil =>
+    cases c with
+    | nil => exact ⟨rfl,h⟩
+    | cons v rest => cases shape
+  | cons v rest ih =>
+    cases c with
+    | nil => cases shape
+    | cons w tail =>
+      have hc : v :: (rest ++ b) = w :: (tail ++ d) := h
+      have hh := List.cons.inj hc
+      obtain ⟨ht, hb⟩ := ih tail (Nat.succ.inj shape) hh.2
+      exact ⟨(congrArg (fun t => t :: rest) hh.1).trans
+        (congrArg (List.cons w) ht), hb⟩
+
+theorem dotPaddedBlock (row x y : List Bool) (k : Nat)
+    (shape : row.length = x.length) :
+    dot (row ++ List.replicate k false) (x ++ y) = dot row x := by
+  induction row generalizing x with
+  | nil =>
+    cases x with
+    | nil => exact dotZeroLeft k y
+    | cons v rest => cases shape
+  | cons a rest ih =>
+    cases x with
+    | nil => cases shape
+    | cons b tail =>
+      exact congrArg (Bool.xor (a && b)) (ih tail (Nat.succ.inj shape))
+
+inductive UniformWidth (n : Nat) : List (List Bool) → Prop where
+  | nil : UniformWidth n []
+  | cons {row : List Bool} {rows : List (List Bool)} :
+    row.length = n → UniformWidth n rows → UniformWidth n (row :: rows)
+
+theorem matrixBlockAction {r : Nat} {a : List (List Bool)}
+    (width : UniformWidth r a) (x y : List Bool) (k : Nat)
+    (shape : x.length = r) :
+    matrixApply (a.map (fun row => row ++ List.replicate k false)) (x ++ y) =
+      matrixApply a x := by
+  induction width with
+  | nil => rfl
+  | @cons row rows hr _prior ih =>
+    change dot (row ++ List.replicate k false) (x ++ y) ::
+        matrixApply (rows.map (fun row => row ++ List.replicate k false)) (x ++ y) =
+      dot row x :: matrixApply rows x
+    exact (congrArg (fun t => t ::
+      matrixApply (rows.map (fun row => row ++ List.replicate k false)) (x ++ y))
+      (dotPaddedBlock row x y k (hr.trans shape.symm))).trans
+      (congrArg (List.cons (dot row x)) ih)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -959,3 +1031,9 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.recursiveIdentityAction
 #print axioms Palace.GraphContract.matrixApplyLength
 #print axioms Palace.GraphContract.inverseOnLengthInjective
+
+#print axioms Palace.GraphContract.appendLengthReverse
+#print axioms Palace.GraphContract.splitAtLength
+#print axioms Palace.GraphContract.appendSplitUnique
+#print axioms Palace.GraphContract.dotPaddedBlock
+#print axioms Palace.GraphContract.matrixBlockAction
