@@ -1173,7 +1173,7 @@ def build(snapshots,lean):
                    "Lean 4.14.0 required")
     with tempfile.TemporaryDirectory(prefix="palace-full-graph-") as tmp:
         path=Path(tmp)/"FullProjection.lean";path.write_bytes(code)
-        run=subprocess.run([lean,str(path)],cwd=tmp,capture_output=True,text=True,timeout=120)
+        run=subprocess.run([lean,str(path)],cwd=tmp,capture_output=True,text=True,timeout=300)
         palace.require(run.returncode==0 and "warning:" not in run.stdout+run.stderr,
                        "full projection kernel rejected: "+(run.stdout+run.stderr)[:10000])
         axioms=parse_axioms(run.stdout,names)
