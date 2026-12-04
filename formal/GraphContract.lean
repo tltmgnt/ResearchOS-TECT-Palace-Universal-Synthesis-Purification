@@ -2269,6 +2269,58 @@ theorem matrixRankNullityExists (m : Nat) (a : List (List Bool)) :
   obtain ⟨cs,hc⟩ := matrixKernelBasisExists m a
   exact ⟨bs,cs,hb,hc,matrixBasisRankNullity m a bs cs hb hc⟩
 
+
+-- Generic action consequences of polynomial-size split certificates.
+-- These theorems validate a supplied certificate, not the producer algorithm.
+theorem certifiedCompositionAction (w : Nat) (a b c : List (List Bool))
+    (h : composeRows w a b = c) (x : List Bool) :
+    matrixApply a (matrixApply b x) = matrixApply c x :=
+  (composeRowsAction w a b x).symm.trans (congrArg (fun mat => matrixApply mat x) h)
+
+theorem certifiedInverseAction (w : Nat) (a b : List (List Bool))
+    (h : composeRows w a b = recursiveIdentity w) (x : List Bool)
+    (shape : x.length = w) : matrixApply a (matrixApply b x) = x := by
+  have he := recursiveIdentityAction x
+  rw [shape] at he
+  exact (certifiedCompositionAction w a b (recursiveIdentity w) h x).trans he
+
+theorem certifiedSplitCoordinates (m r k : Nat) (a b t u : List (List Bool))
+    (shape : m = k+r) (encodeHeight : u.length = m)
+    (decodeEncode : composeRows m t u = recursiveIdentity m)
+    (encodeDecode : composeRows m u t = recursiveIdentity m)
+    (blocks : composeRows m a t = b.map (fun row => row ++ List.replicate k false))
+    (basisWidth : UniformWidth r b)
+    (x : List Bool) (hx : x.length = m) :
+    ∃ v z : List Bool, v.length = r ∧ z.length = k ∧
+      matrixApply t (v ++ z) = x ∧ matrixApply a x = matrixApply b v ∧
+      (∀ vv zz : List Bool, vv.length = r → zz.length = k →
+        matrixApply t (vv ++ zz) = x → vv = v ∧ zz = z) := by
+  have hu : (matrixApply u x).length = k+r :=
+    (matrixApplyLength u x).trans (encodeHeight.trans shape)
+  obtain ⟨v,z,hv,hz,he⟩ := splitAtLength r k (matrixApply u x) hu
+  have hdecode : matrixApply t (v ++ z) = x :=
+    (congrArg (matrixApply t) he).trans (certifiedInverseAction m t u decodeEncode x hx)
+  refine ⟨v,z,hv,hz,hdecode,?_,?_⟩
+  · exact (congrArg (matrixApply a) hdecode).symm.trans
+      ((certifiedCompositionAction m a t _ blocks (v ++ z)).trans
+        (matrixBlockAction basisWidth v z k hv))
+  · intro vv zz hvv hzz hd
+    have hlen : (vv ++ zz).length = m := by
+      rw [appendLengthReverse, hvv, hzz, ← shape]
+    have hlen' : (v ++ z).length = m := by
+      rw [appendLengthReverse, hv, hz, ← shape]
+    have hpair := inverseOnLengthInjective m (matrixApply t) (matrixApply u)
+      (certifiedInverseAction m u t encodeDecode) (vv ++ zz) (v ++ z)
+      hlen hlen' (hd.trans hdecode.symm)
+    exact appendSplitUnique vv zz v z (hvv.trans hv.symm) hpair
+
+theorem certifiedImageInjective (r : Nat) (b l : List (List Bool))
+    (left : composeRows r l b = recursiveIdentity r)
+    (v z : List Bool) (hv : v.length = r) (hz : z.length = r)
+    (h : matrixApply b v = matrixApply b z) : v = z :=
+  inverseOnLengthInjective r (matrixApply b) (matrixApply l)
+    (certifiedInverseAction r l b left) v z hv hz h
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2419,3 +2471,8 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.matrixImageBasisExists
 #print axioms Palace.GraphContract.matrixKernelBasisExists
 #print axioms Palace.GraphContract.matrixRankNullityExists
+
+#print axioms Palace.GraphContract.certifiedCompositionAction
+#print axioms Palace.GraphContract.certifiedInverseAction
+#print axioms Palace.GraphContract.certifiedSplitCoordinates
+#print axioms Palace.GraphContract.certifiedImageInjective
