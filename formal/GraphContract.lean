@@ -1857,6 +1857,154 @@ theorem matrixRepresentativeExact (m : Nat) (a : List (List Bool)) (y : List Boo
     (matrixRepresentative m a y).length = m ∧ matrixApply a (matrixRepresentative m a y) = y :=
   generatedRepresentative vectorEquality (matrixApply a) _ (bitVectors m) _ (bitVectorsExact m) y h
 
+theorem restrictedFiberProductExact {X Y : Type}
+    (p : X → Prop) (a : X → Y) (addX : X → X → X) (addY : Y → Y → Y)
+    (zero : Y) (lift : Y → X) (im : List Y) (ker : List X)
+    (closed : ∀ x y, p x → p y → p (addX x y))
+    (linear : ∀ x y, p x → p y → a (addX x y) = addY (a x) (a y))
+    (cancelX : ∀ x y, p x → p y → addX (addX x y) y = x)
+    (zeroLeft : ∀ y, finiteImage p a y → addY zero y = y)
+    (selfZero : ∀ y, finiteImage p a y → addY y y = zero)
+    (represent : ∀ y, finiteImage p a y → p (lift y) ∧ a (lift y) = y)
+    (images : ExactListing im (finiteImage p a))
+    (kernels : ExactListing ker (finiteKernel p a zero)) :
+    ExactListing (gridListing (fun y k => addX k (lift y)) im ker) p := by
+  apply gridExact (fun y k => addX k (lift y)) im ker (finiteImage p a)
+    (finiteKernel p a zero) p images kernels
+  · intro y k z j hy hz hk hj same
+    have ly := represent y hy
+    have lz := represent z hz
+    have ky : a (addX k (lift y)) = y := by
+      rw [linear k (lift y) hk.1 ly.1, hk.2, ly.2, zeroLeft y hy]
+    have jz : a (addX j (lift z)) = z := by
+      rw [linear j (lift z) hj.1 lz.1, hj.2, lz.2, zeroLeft z hz]
+    have eq := ky.symm.trans ((congrArg a same).trans jz)
+    refine ⟨eq, ?_⟩
+    rw [← eq] at same
+    exact (cancelX k (lift y) hk.1 ly.1).symm.trans
+      ((congrArg (fun t => addX t (lift y)) same).trans (cancelX j (lift y) hj.1 ly.1))
+  · intro x
+    constructor
+    · intro hx
+      have hy : finiteImage p a (a x) := ⟨x,hx,rfl⟩
+      have ly := represent (a x) hy
+      have hk : finiteKernel p a zero (addX x (lift (a x))) := by
+        constructor
+        · exact closed x (lift (a x)) hx ly.1
+        · rw [linear x (lift (a x)) hx ly.1, ly.2, selfZero (a x) hy]
+      exact ⟨a x,addX x (lift (a x)),hy,hk,cancelX x (lift (a x)) hx ly.1⟩
+    · intro h
+      obtain ⟨y,k,hy,hk,he⟩ := h
+      exact he ▸ closed k (lift y) hk.1 (represent y hy).1
+
+
+-- Fixed-length XOR laws. Cancellation is restricted to equal-length lists;
+-- padding does not give an additive group on the entire type of lists.
+theorem xorVectorLength (x y : List Bool) (h : x.length = y.length) :
+    (xorVector x y).length = x.length := by
+  induction x generalizing y with
+  | nil =>
+    cases y with
+    | nil => rfl
+    | cons b rest => cases h
+  | cons a rest ih =>
+    cases y with
+    | nil => cases h
+    | cons b tail =>
+      exact congrArg Nat.succ (ih tail (Nat.succ.inj h))
+
+theorem xorVectorCancel (x y : List Bool) (h : x.length = y.length) :
+    xorVector (xorVector x y) y = x := by
+  induction x generalizing y with
+  | nil =>
+    cases y with
+    | nil => rfl
+    | cons b rest => cases h
+  | cons a rest ih =>
+    cases y with
+    | nil => cases h
+    | cons b tail =>
+      have headEq : Bool.xor (Bool.xor a b) b = a := by
+        cases a <;> cases b <;> rfl
+      change Bool.xor (Bool.xor a b) b :: xorVector (xorVector rest tail) tail = a :: rest
+      rw [headEq, ih tail (Nat.succ.inj h)]
+
+theorem xorVectorSelf (x : List Bool) :
+    xorVector x x = List.replicate x.length false := by
+  induction x with
+  | nil => rfl
+  | cons a rest ih =>
+    change Bool.xor a a :: xorVector rest rest = false :: List.replicate rest.length false
+    rw [xorSelfZero, ih]
+
+theorem imageOutputLength (m : Nat) (a : List (List Bool)) (y : List Bool)
+    (h : finiteImage (fun x => x.length = m) (matrixApply a) y) :
+    y.length = a.length := by
+  obtain ⟨x,_hx,he⟩ := h
+  exact (congrArg List.length he).symm.trans (matrixApplyLength a x)
+
+theorem matrixFiberListing (m : Nat) (a : List (List Bool)) :
+    ExactListing (gridListing (fun y k => xorVector k (matrixRepresentative m a y))
+      (matrixImageListing m a) (matrixKernelListing m a)) (fun x => x.length = m) := by
+  apply restrictedFiberProductExact (fun x : List Bool => x.length = m)
+    (matrixApply a) xorVector xorVector (List.replicate a.length false)
+    (matrixRepresentative m a) (matrixImageListing m a) (matrixKernelListing m a)
+  · intro x y hx hy
+    exact (xorVectorLength x y (hx.trans hy.symm)).trans hx
+  · intro x y _hx _hy
+    exact matrixApplyAdd a x y
+  · intro x y hx hy
+    exact xorVectorCancel x y (hx.trans hy.symm)
+  · intro y hy
+    have h := zeroVectorLeft y
+    rw [imageOutputLength m a y hy] at h
+    exact h
+  · intro y hy
+    exact (xorVectorSelf y).trans (congrArg (fun n => List.replicate n false)
+      (imageOutputLength m a y hy))
+  · exact matrixRepresentativeExact m a
+  · exact matrixImageListingExact m a
+  · exact matrixKernelListingExact m a
+
+theorem matrixCardinalityProduct (m : Nat) (a : List (List Bool)) :
+    (bitVectors m).length = (matrixImageListing m a).length * (matrixKernelListing m a).length :=
+  (exactListingCountInvariant _ _ (fun x : List Bool => x.length = m)
+    (bitVectorsExact m) (matrixFiberListing m a)).trans
+    (gridLength (fun y k => xorVector k (matrixRepresentative m a y))
+      (matrixImageListing m a) (matrixKernelListing m a))
+
+theorem matrixPowerCardinality (m : Nat) (a : List (List Bool)) :
+    2^m = (matrixImageListing m a).length * (matrixKernelListing m a).length :=
+  (bitVectorsCount m).symm.trans (matrixCardinalityProduct m a)
+
+theorem powerTwoAdd (r k : Nat) : 2^(r+k) = 2^r * 2^k := by
+  induction k with
+  | zero => exact (Nat.mul_one (2^r)).symm
+  | succ k ih =>
+    change 2^((r+k)+1) = 2^r * 2^(k+1)
+    rw [Nat.pow_succ, Nat.pow_succ, ih, Nat.mul_assoc]
+
+-- Basis lengths give rank and nullity if the two exact subset-sum bases
+-- are supplied. This theorem does not assume any graph-specific property.
+theorem matrixBasisRankNullity (m : Nat) (a : List (List Bool))
+    (bs cs : List (List Bool))
+    (hb : ExactListing (basisValues xorVector (List.replicate a.length false) bs)
+      (finiteImage (fun x => x.length = m) (matrixApply a)))
+    (hc : ExactListing (basisValues xorVector (List.replicate m false) cs)
+      (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false))) :
+    m = bs.length + cs.length := by
+  have hi := (exactListingCountInvariant _ _ _ (matrixImageListingExact m a) hb).trans
+    (basisValuesCount xorVector (List.replicate a.length false) bs)
+  have hk := (exactListingCountInvariant _ _ _ (matrixKernelListingExact m a) hc).trans
+    (basisValuesCount xorVector (List.replicate m false) cs)
+  apply powTwoInjective
+  calc
+    2^m = _ := matrixPowerCardinality m a
+    _ = 2^bs.length * 2^cs.length :=
+      (congrArg (fun t => t * (matrixKernelListing m a).length) hi).trans
+        (congrArg (Nat.mul (2^bs.length)) hk)
+    _ = 2^(bs.length+cs.length) := (powerTwoAdd _ _).symm
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -1981,3 +2129,14 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.matrixImageListingExact
 #print axioms Palace.GraphContract.matrixKernelListingExact
 #print axioms Palace.GraphContract.matrixRepresentativeExact
+
+#print axioms Palace.GraphContract.restrictedFiberProductExact
+#print axioms Palace.GraphContract.xorVectorLength
+#print axioms Palace.GraphContract.xorVectorCancel
+#print axioms Palace.GraphContract.xorVectorSelf
+#print axioms Palace.GraphContract.imageOutputLength
+#print axioms Palace.GraphContract.matrixFiberListing
+#print axioms Palace.GraphContract.matrixCardinalityProduct
+#print axioms Palace.GraphContract.matrixPowerCardinality
+#print axioms Palace.GraphContract.powerTwoAdd
+#print axioms Palace.GraphContract.matrixBasisRankNullity
