@@ -1,5 +1,7 @@
 """Fast standalone formal-contract check; does not replace full projection replay."""
 import argparse
+from collections import Counter
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +13,12 @@ def check(lean):
         raise ValueError("Lean 4.14.0 required")
     path=Path(formal_graph.CONTRACT).resolve()
     original=path.read_bytes()
+    # Require one source-level print directive per configured abstract name.
+    prints=re.findall(rb"^#print axioms ([^\s]+)\s*$",original,re.MULTILINE)
+    actual=Counter(v.decode("utf-8") for v in prints)
+    expected=Counter(formal_graph.ABSTRACT)
+    if len(expected)!=len(formal_graph.ABSTRACT) or actual!=expected:
+        raise ValueError("abstract axiom directive inventory mismatch")
     result=subprocess.run([lean,str(path)],cwd=path.parent,capture_output=True,text=True,timeout=120)
     # Keep complete diagnostics, rather than truncating to the first failing theorem.
     sys.stdout.write(result.stdout)
