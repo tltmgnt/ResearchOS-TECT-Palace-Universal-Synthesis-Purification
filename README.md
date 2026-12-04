@@ -168,3 +168,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Matrix-specific basis existence
 
 [Phase XXXVII](docs/MATRIX_BASIS_EXISTENCE.md) implements restricted additive basis existence for arbitrary finite Boolean matrix actions and existential rank-nullity in RC21. Current-head kernel acceptance and inherited RC19/RC20 corrections require confirmation. Conventional dimension theory, efficient algorithm refinement and independent validation remain open.
+
+## Efficient matrix certificates
+
+[Phase XXXVIII](docs/EFFICIENT_MATRIX_CERTIFICATES.md) adds a bounded polynomial-size GF(2) elimination producer and independent algebraic checker, with concrete Lean proof instances for both fixed evidence graph projections in RC22. RC18 is verified; inherited kernel fixes and RC22 require fresh acceptance. The producer is not formally refined and independent scientific validation remains open.
