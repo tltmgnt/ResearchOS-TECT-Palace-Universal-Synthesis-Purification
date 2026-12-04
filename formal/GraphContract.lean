@@ -2051,6 +2051,120 @@ def matrixImageBasis (m : Nat) (a : List (List Bool)) : List (List Bool) :=
 def matrixKernelBasis (m : Nat) (a : List (List Bool)) : List (List Bool) :=
   greedyBasis vectorEquality xorVector (List.replicate m false) (matrixKernelListing m a)
 
+-- XOR is associative and commutative on padded lists; cancellation and
+-- the zero identity for replicate n are used only on the fixed-length carrier.
+theorem vectorXorComm (x y : List Bool) : xorVector x y = xorVector y x := by
+  induction x generalizing y with
+  | nil => cases y <;> rfl
+  | cons a xs ih =>
+    cases y with
+    | nil => rfl
+    | cons b ys =>
+      change Bool.xor a b :: xorVector xs ys = Bool.xor b a :: xorVector ys xs
+      have hb : Bool.xor a b = Bool.xor b a := by cases a <;> cases b <;> rfl
+      rw [hb, ih ys]
+
+theorem vectorXorAssoc (x y z : List Bool) :
+    xorVector (xorVector x y) z = xorVector x (xorVector y z) := by
+  induction x generalizing y z with
+  | nil => rfl
+  | cons a xs ih =>
+    cases y with
+    | nil => rfl
+    | cons b ys =>
+      cases z with
+      | nil => rfl
+      | cons c zs =>
+        change Bool.xor (Bool.xor a b) c :: xorVector (xorVector xs ys) zs =
+          Bool.xor a (Bool.xor b c) :: xorVector xs (xorVector ys zs)
+        have hb : Bool.xor (Bool.xor a b) c = Bool.xor a (Bool.xor b c) := by
+          cases a <;> cases b <;> cases c <;> rfl
+        rw [hb, ih ys zs]
+
+theorem vectorTranslateRight (x y v : List Bool) :
+    xorVector (xorVector x v) y = xorVector (xorVector x y) v := by
+  calc
+    _ = xorVector x (xorVector v y) := vectorXorAssoc x v y
+    _ = xorVector x (xorVector y v) := congrArg (xorVector x) (vectorXorComm v y)
+    _ = _ := (vectorXorAssoc x y v).symm
+
+theorem fixedTranslateBoth (x y v : List Bool)
+    (hx : x.length = v.length) (hy : y.length = v.length) :
+    xorVector (xorVector x v) (xorVector y v) = xorVector x y := by
+  calc
+    _ = xorVector (xorVector (xorVector x v) y) v := (vectorXorAssoc (xorVector x v) y v).symm
+    _ = xorVector (xorVector (xorVector x y) v) v :=
+      congrArg (fun t => xorVector t v) (vectorTranslateRight x y v)
+    _ = _ := fixedXorCancel _ v ((fixedXorLength x y (hx.trans hy.symm)).trans hx)
+
+theorem fixedSpanLength (n : Nat) (bs : List (List Bool))
+    (lengths : ∀ v, v ∈ bs → v.length = n) :
+    ∀ a, a ∈ basisValues xorVector (List.replicate n false) bs → a.length = n := by
+  induction bs with
+  | nil =>
+    intro a ha
+    cases ha with
+    | head => exact List.length_replicate
+    | tail _ hm => cases hm
+  | cons v rest ih =>
+    intro a ha
+    have vl := lengths v (List.Mem.head rest)
+    have rl := fun b hb => lengths b (List.Mem.tail v hb)
+    change a ∈ basisValues xorVector (List.replicate n false) rest ++
+      (basisValues xorVector (List.replicate n false) rest).map (fun t => xorVector t v) at ha
+    cases appendMemberCases _ _ a ha with
+    | inl hm => exact ih rl a hm
+    | inr hm =>
+      obtain ⟨b,hb,he⟩ := mapPreimage (fun t => xorVector t v) _ a hm
+      have bl := ih rl b hb
+      exact he ▸ (fixedXorLength b v (bl.trans vl.symm)).trans bl
+
+theorem fixedSpanClosed (n : Nat) (bs : List (List Bool))
+    (lengths : ∀ v, v ∈ bs → v.length = n) :
+    ∀ x y, x ∈ basisValues xorVector (List.replicate n false) bs →
+      y ∈ basisValues xorVector (List.replicate n false) bs →
+      xorVector x y ∈ basisValues xorVector (List.replicate n false) bs := by
+  induction bs with
+  | nil =>
+    intro x y hx hy
+    cases hx with
+    | head =>
+      cases hy with
+      | head =>
+        change xorVector (List.replicate n false) (List.replicate n false) ∈ [List.replicate n false]
+        rw [fixedXorSelf, List.length_replicate]
+        exact List.Mem.head []
+      | tail _ hm => cases hm
+    | tail _ hm => cases hm
+  | cons v rest ih =>
+    intro x y hx hy
+    have vl := lengths v (List.Mem.head rest)
+    have rl := fun a ha => lengths a (List.Mem.tail v ha)
+    let xs := basisValues xorVector (List.replicate n false) rest
+    have sl : ∀ a, a ∈ xs → a.length = n := fixedSpanLength n rest rl
+    change x ∈ xs ++ xs.map (fun t => xorVector t v) at hx
+    change y ∈ xs ++ xs.map (fun t => xorVector t v) at hy
+    change xorVector x y ∈ xs ++ xs.map (fun t => xorVector t v)
+    cases appendMemberCases _ _ x hx with
+    | inl hx0 =>
+      cases appendMemberCases _ _ y hy with
+      | inl hy0 => exact appendMemberLeft _ _ _ (ih rl x y hx0 hy0)
+      | inr hy1 =>
+        obtain ⟨b,hb,he⟩ := mapPreimage (fun t => xorVector t v) xs y hy1
+        rw [← he, ← vectorXorAssoc]
+        exact appendMemberRight _ _ _ (mappedMember (fun t => xorVector t v) (ih rl x b hx0 hb))
+    | inr hx1 =>
+      obtain ⟨a,ha,he⟩ := mapPreimage (fun t => xorVector t v) xs x hx1
+      cases appendMemberCases _ _ y hy with
+      | inl hy0 =>
+        rw [← he, vectorTranslateRight]
+        exact appendMemberRight _ _ _ (mappedMember (fun t => xorVector t v) (ih rl a y ha hy0))
+      | inr hy1 =>
+        obtain ⟨b,hb,hf⟩ := mapPreimage (fun t => xorVector t v) xs y hy1
+        rw [← he, ← hf, fixedTranslateBoth a b v ((sl a ha).trans vl.symm) ((sl b hb).trans vl.symm)]
+        exact appendMemberLeft _ _ _ (ih rl a b ha hb)
+
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2185,3 +2299,10 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.matrixBasisRankNullity
 #print axioms Palace.GraphContract.greedyBasisCover
 #print axioms Palace.GraphContract.greedyBasisExact
+
+#print axioms Palace.GraphContract.vectorXorComm
+#print axioms Palace.GraphContract.vectorXorAssoc
+#print axioms Palace.GraphContract.vectorTranslateRight
+#print axioms Palace.GraphContract.fixedTranslateBoth
+#print axioms Palace.GraphContract.fixedSpanLength
+#print axioms Palace.GraphContract.fixedSpanClosed
