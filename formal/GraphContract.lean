@@ -1969,7 +1969,7 @@ theorem matrixBasisRankNullity (m : Nat) (a : List (List Bool))
     m = ib.length + kb.length := by
   apply powTwoInjective
   have h := matrixAnyListingCardinality m a _ _ hi hk
-  rw [basisValuesCount, basisValuesCount] at h
+  simp only [basisValuesCount] at h
   exact h.trans (Nat.pow_add 2 ib.length kb.length).symm
 
 -- Executable tail-first greedy subset-sum basis construction.
