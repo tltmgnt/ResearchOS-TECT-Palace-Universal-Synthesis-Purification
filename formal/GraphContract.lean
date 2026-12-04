@@ -2418,6 +2418,8 @@ theorem certifiedCycleDecomposition (m : Nat) (a d j q l g : List (List Bool))
     (cycle : matrixApply a x = List.replicate a.length false) :
     xorVector (matrixApply d (matrixApply l x)) (matrixApply j (matrixApply q x)) = x := by
   have hs := congrArg (fun mat => matrixApply mat x) split
+  change matrixApply (matrixXor (matrixXor (composeRows m d l) (composeRows m j q))
+    (composeRows m g a)) x = matrixApply (recursiveIdentity m) x at hs
   rw [matrixXorAction, matrixXorAction, composeRowsAction, composeRowsAction, composeRowsAction] at hs
   have hz : matrixApply g (matrixApply a x) = List.replicate m false :=
     (congrArg (matrixApply g) cycle).trans ((matrixApplyZero g a.length).trans
