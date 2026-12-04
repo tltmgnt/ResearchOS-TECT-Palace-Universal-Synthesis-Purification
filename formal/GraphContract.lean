@@ -2007,6 +2007,272 @@ theorem matrixBasisRankNullity (m : Nat) (a : List (List Bool))
         (congrArg (Nat.mul (2^bs.length)) hk)
     _ = 2^(bs.length+cs.length) := (powerTwoAdd _ _).symm
 
+
+-- All additive laws are restricted to the predicate being enumerated.
+structure RestrictedBasisLaws {A : Type} (p : A → Prop) (add : A → A → A) (zero : A) : Prop where
+  zeroIn : p zero
+  closed : ∀ x y, p x → p y → p (add x y)
+  leftZero : ∀ x, p x → add zero x = x
+  assoc : ∀ x y z, p x → p y → p z → add (add x y) z = add x (add y z)
+  comm : ∀ x y, p x → p y → add x y = add y x
+  cancel : ∀ x y, p x → p y → add (add x y) y = x
+
+theorem restrictedTranslate {A : Type} {p : A → Prop} {add : A → A → A} {zero : A}
+    (law : RestrictedBasisLaws p add zero) (x y v : A)
+    (hx : p x) (hy : p y) (hv : p v) :
+    add (add x v) y = add (add x y) v := by
+  calc
+    _ = add x (add v y) := law.assoc x v y hx hv hy
+    _ = add x (add y v) := congrArg (add x) (law.comm v y hv hy)
+    _ = _ := (law.assoc x y v hx hy hv).symm
+
+theorem restrictedTranslateBoth {A : Type} {p : A → Prop} {add : A → A → A} {zero : A}
+    (law : RestrictedBasisLaws p add zero) (x y v : A)
+    (hx : p x) (hy : p y) (hv : p v) :
+    add (add x v) (add y v) = add x y := by
+  calc
+    _ = add (add (add x v) y) v := (law.assoc (add x v) y v (law.closed x v hx hv) hy hv).symm
+    _ = add (add (add x y) v) v := congrArg (fun t => add t v) (restrictedTranslate law x y v hx hy hv)
+    _ = _ := law.cancel (add x y) v (law.closed x y hx hy) hv
+
+theorem restrictedBasisStep {A : Type} (p : A → Prop) (add : A → A → A) (zero : A)
+    (law : RestrictedBasisLaws p add zero) (bs : List A) (v : A) (hv : p v)
+    (hd : DistinctList (basisValues add zero bs))
+    (inside : ∀ x, x ∈ basisValues add zero bs → p x)
+    (closed : ∀ x y, x ∈ basisValues add zero bs → y ∈ basisValues add zero bs →
+      add x y ∈ basisValues add zero bs)
+    (fresh : v ∈ basisValues add zero bs → False) :
+    DistinctList (basisValues add zero (v :: bs)) ∧
+    (∀ x, x ∈ basisValues add zero (v :: bs) → p x) ∧
+    (∀ x y, x ∈ basisValues add zero (v :: bs) → y ∈ basisValues add zero (v :: bs) →
+      add x y ∈ basisValues add zero (v :: bs)) := by
+  let xs := basisValues add zero bs
+  change DistinctList (xs ++ xs.map (fun t => add t v)) ∧
+    (∀ x, x ∈ xs ++ xs.map (fun t => add t v) → p x) ∧
+    (∀ x y, x ∈ xs ++ xs.map (fun t => add t v) →
+      y ∈ xs ++ xs.map (fun t => add t v) → add x y ∈ xs ++ xs.map (fun t => add t v))
+  constructor
+  · apply appendDistinct hd
+    · exact mapDistinct (fun t => add t v) hd (fun x y hx hy he =>
+        (law.cancel x v (inside x hx) hv).symm.trans
+          ((congrArg (fun t => add t v) he).trans (law.cancel y v (inside y hy) hv)))
+    · intro z hz ht
+      obtain ⟨x,hx,he⟩ := mapPreimage (fun t => add t v) xs z ht
+      have h : add z x = v := by
+        calc
+          _ = add (add x v) x := congrArg (fun t => add t x) he.symm
+          _ = add (add v x) x := congrArg (fun t => add t x) (law.comm x v (inside x hx) hv)
+          _ = v := law.cancel v x hv (inside x hx)
+      exact fresh (h ▸ closed z x hz hx)
+  constructor
+  · intro x hx
+    cases appendMemberCases _ _ x hx with
+    | inl hm => exact inside x hm
+    | inr hm =>
+      obtain ⟨a,ha,he⟩ := mapPreimage (fun t => add t v) xs x hm
+      exact he ▸ law.closed a v (inside a ha) hv
+  · intro x y hx hy
+    cases appendMemberCases _ _ x hx with
+    | inl hx0 =>
+      cases appendMemberCases _ _ y hy with
+      | inl hy0 => exact appendMemberLeft _ _ _ (closed x y hx0 hy0)
+      | inr hy1 =>
+        obtain ⟨b,hb,he⟩ := mapPreimage (fun t => add t v) xs y hy1
+        rw [← he, ← law.assoc x b v (inside x hx0) (inside b hb) hv]
+        exact appendMemberRight _ _ _ (mappedMember (fun t => add t v) (closed x b hx0 hb))
+    | inr hx1 =>
+      obtain ⟨a,ha,he⟩ := mapPreimage (fun t => add t v) xs x hx1
+      cases appendMemberCases _ _ y hy with
+      | inl hy0 =>
+        rw [← he, restrictedTranslate law a y v (inside a ha) (inside y hy0) hv]
+        exact appendMemberRight _ _ _ (mappedMember (fun t => add t v) (closed a y ha hy0))
+      | inr hy1 =>
+        obtain ⟨b,hb,hf⟩ := mapPreimage (fun t => add t v) xs y hy1
+        rw [← he, ← hf, restrictedTranslateBoth law a b v (inside a ha) (inside b hb) hv]
+        exact appendMemberLeft _ _ _ (closed a b ha hb)
+
+theorem restrictedBasisCover {A : Type} (p : A → Prop) (add : A → A → A) (zero : A)
+    (law : RestrictedBasisLaws p add zero)
+    (eqD : (a b : A) → Decidable (a = b))
+    (todo : List A) (inside : ∀ a, a ∈ todo → p a) :
+    ∃ bs : List A, DistinctList (basisValues add zero bs) ∧
+      (∀ a, a ∈ basisValues add zero bs → p a) ∧
+      (∀ x y, x ∈ basisValues add zero bs → y ∈ basisValues add zero bs →
+        add x y ∈ basisValues add zero bs) ∧
+      (∀ a, a ∈ todo → a ∈ basisValues add zero bs) := by
+  induction todo with
+  | nil =>
+    refine ⟨[], DistinctList.cons ?_ DistinctList.nil, ?_, ?_, ?_⟩
+    · intro h
+      cases h
+    · intro a ha
+      cases ha with
+      | head => exact law.zeroIn
+      | tail _ hm => cases hm
+    · intro x y hx hy
+      cases hx with
+      | head =>
+        cases hy with
+        | head =>
+          rw [law.leftZero zero law.zeroIn]
+          exact List.Mem.head []
+        | tail _ hm => cases hm
+      | tail _ hm => cases hm
+    · intro a ha
+      cases ha
+  | cons v rest ih =>
+    obtain ⟨bs,hd,hp,hclosed,hcover⟩ := ih (fun a ha => inside a (List.Mem.tail v ha))
+    have hv := inside v (List.Mem.head rest)
+    cases memberDecision eqD v (basisValues add zero bs) with
+    | isTrue hm =>
+      refine ⟨bs,hd,hp,hclosed,?_⟩
+      intro a ha
+      cases ha with
+      | head => exact hm
+      | tail _ ht => exact hcover a ht
+    | isFalse fresh =>
+      obtain ⟨hdNew,hpNew,hclosedNew⟩ :=
+        restrictedBasisStep p add zero law bs v hv hd hp hclosed fresh
+      refine ⟨v :: bs,hdNew,hpNew,hclosedNew,?_⟩
+      intro a ha
+      cases ha with
+      | head =>
+        have hm := mappedMember (fun t => add t v) (basisValuesZero add zero bs)
+        change add zero v ∈ (basisValues add zero bs).map (fun t => add t v) at hm
+        rw [law.leftZero v hv] at hm
+        exact appendMemberRight _ _ _ hm
+      | tail _ ht => exact appendMemberLeft _ _ _ (hcover a ht)
+
+theorem restrictedBasisExists {A : Type} (p : A → Prop) (add : A → A → A) (zero : A)
+    (law : RestrictedBasisLaws p add zero) (eqD : (a b : A) → Decidable (a = b))
+    (xs : List A) (listing : ExactListing xs p) :
+    ∃ bs : List A, ExactListing (basisValues add zero bs) p := by
+  obtain ⟨bs,hd,hp,_closed,hcover⟩ := restrictedBasisCover p add zero law eqD xs
+    (fun a ha => (listing.member a).1 ha)
+  exact ⟨bs,⟨fun a => ⟨hp a,fun ha => hcover a ((listing.member a).2 ha)⟩,hd⟩⟩
+
+theorem xorVectorCommFixed (x y : List Bool) (h : x.length = y.length) :
+    xorVector x y = xorVector y x := by
+  induction x generalizing y with
+  | nil =>
+    cases y with
+    | nil => rfl
+    | cons b rest => cases h
+  | cons a rest ih =>
+    cases y with
+    | nil => cases h
+    | cons b tail =>
+      have he : Bool.xor a b = Bool.xor b a := by cases a <;> cases b <;> rfl
+      change Bool.xor a b :: xorVector rest tail = Bool.xor b a :: xorVector tail rest
+      rw [he, ih tail (Nat.succ.inj h)]
+
+theorem xorVectorAssocFixed (x y z : List Bool) (hy : x.length = y.length)
+    (hz : x.length = z.length) :
+    xorVector (xorVector x y) z = xorVector x (xorVector y z) := by
+  induction x generalizing y z with
+  | nil =>
+    cases y with
+    | cons b rest => cases hy
+    | nil =>
+      cases z with
+      | nil => rfl
+      | cons c rest => cases hz
+  | cons a rest ih =>
+    cases y with
+    | nil => cases hy
+    | cons b tail =>
+      cases z with
+      | nil => cases hz
+      | cons c last =>
+        have he : Bool.xor (Bool.xor a b) c = Bool.xor a (Bool.xor b c) := by
+          cases a <;> cases b <;> cases c <;> rfl
+        change Bool.xor (Bool.xor a b) c :: xorVector (xorVector rest tail) last =
+          Bool.xor a (Bool.xor b c) :: xorVector rest (xorVector tail last)
+        rw [he, ih tail last (Nat.succ.inj hy) (Nat.succ.inj hz)]
+
+theorem zeroVectorLength (n : Nat) : (List.replicate n false).length = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact congrArg Nat.succ ih
+
+theorem matrixApplyZero (a : List (List Bool)) (m : Nat) :
+    matrixApply a (List.replicate m false) = List.replicate a.length false := by
+  induction a with
+  | nil => rfl
+  | cons row rest ih =>
+    change dot row (List.replicate m false) :: matrixApply rest (List.replicate m false) =
+      false :: List.replicate rest.length false
+    rw [(dotComm row (List.replicate m false)).trans (dotZeroLeft m row), ih]
+
+theorem matrixImageBasisLaws (m : Nat) (a : List (List Bool)) :
+    RestrictedBasisLaws (finiteImage (fun x => x.length = m) (matrixApply a))
+      xorVector (List.replicate a.length false) := by
+  constructor
+  · exact ⟨List.replicate m false,zeroVectorLength m,matrixApplyZero a m⟩
+  · intro y z hy hz
+    obtain ⟨u,hu,he⟩ := hy
+    obtain ⟨v,hv,hf⟩ := hz
+    exact ⟨xorVector u v,(xorVectorLength u v (hu.trans hv.symm)).trans hu,
+      (matrixApplyAdd a u v).trans ((congrArg (fun t => xorVector t (matrixApply a v)) he).trans
+        (congrArg (xorVector y) hf))⟩
+  · intro x hx
+    have h := zeroVectorLeft x
+    rw [imageOutputLength m a x hx] at h
+    exact h
+  · intro x y z hx hy hz
+    exact xorVectorAssocFixed x y z ((imageOutputLength m a x hx).trans
+      (imageOutputLength m a y hy).symm) ((imageOutputLength m a x hx).trans
+      (imageOutputLength m a z hz).symm)
+  · intro x y hx hy
+    exact xorVectorCommFixed x y ((imageOutputLength m a x hx).trans (imageOutputLength m a y hy).symm)
+  · intro x y hx hy
+    exact xorVectorCancel x y ((imageOutputLength m a x hx).trans (imageOutputLength m a y hy).symm)
+
+theorem matrixKernelBasisLaws (m : Nat) (a : List (List Bool)) :
+    RestrictedBasisLaws (finiteKernel (fun x => x.length = m) (matrixApply a)
+      (List.replicate a.length false)) xorVector (List.replicate m false) := by
+  constructor
+  · exact ⟨zeroVectorLength m,matrixApplyZero a m⟩
+  · intro x y hx hy
+    refine ⟨(xorVectorLength x y (hx.1.trans hy.1.symm)).trans hx.1,?_⟩
+    rw [matrixApplyAdd a x y, hx.2, hy.2]
+    exact (xorVectorSelf (List.replicate a.length false)).trans
+      (congrArg (fun n => List.replicate n false) (zeroVectorLength a.length))
+  · intro x hx
+    have h := zeroVectorLeft x
+    rw [hx.1] at h
+    exact h
+  · intro x y z hx hy hz
+    exact xorVectorAssocFixed x y z (hx.1.trans hy.1.symm) (hx.1.trans hz.1.symm)
+  · intro x y hx hy
+    exact xorVectorCommFixed x y (hx.1.trans hy.1.symm)
+  · intro x y hx hy
+    exact xorVectorCancel x y (hx.1.trans hy.1.symm)
+
+theorem matrixImageBasisExists (m : Nat) (a : List (List Bool)) :
+    ∃ bs : List (List Bool), ExactListing (basisValues xorVector (List.replicate a.length false) bs)
+      (finiteImage (fun x => x.length = m) (matrixApply a)) :=
+  restrictedBasisExists _ xorVector _ (matrixImageBasisLaws m a) vectorEquality
+    (matrixImageListing m a) (matrixImageListingExact m a)
+
+theorem matrixKernelBasisExists (m : Nat) (a : List (List Bool)) :
+    ∃ bs : List (List Bool), ExactListing (basisValues xorVector (List.replicate m false) bs)
+      (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) :=
+  restrictedBasisExists _ xorVector _ (matrixKernelBasisLaws m a) vectorEquality
+    (matrixKernelListing m a) (matrixKernelListingExact m a)
+
+-- No supplied basis, listing or representative hypotheses remain.
+theorem matrixRankNullityExists (m : Nat) (a : List (List Bool)) :
+    ∃ bs cs : List (List Bool),
+      ExactListing (basisValues xorVector (List.replicate a.length false) bs)
+        (finiteImage (fun x => x.length = m) (matrixApply a)) ∧
+      ExactListing (basisValues xorVector (List.replicate m false) cs)
+        (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) ∧
+      m = bs.length + cs.length := by
+  obtain ⟨bs,hb⟩ := matrixImageBasisExists m a
+  obtain ⟨cs,hc⟩ := matrixKernelBasisExists m a
+  exact ⟨bs,cs,hb,hc,matrixBasisRankNullity m a bs cs hb hc⟩
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2142,3 +2408,18 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.matrixPowerCardinality
 #print axioms Palace.GraphContract.powerTwoAdd
 #print axioms Palace.GraphContract.matrixBasisRankNullity
+
+#print axioms Palace.GraphContract.restrictedTranslate
+#print axioms Palace.GraphContract.restrictedTranslateBoth
+#print axioms Palace.GraphContract.restrictedBasisStep
+#print axioms Palace.GraphContract.restrictedBasisCover
+#print axioms Palace.GraphContract.restrictedBasisExists
+#print axioms Palace.GraphContract.xorVectorCommFixed
+#print axioms Palace.GraphContract.xorVectorAssocFixed
+#print axioms Palace.GraphContract.zeroVectorLength
+#print axioms Palace.GraphContract.matrixApplyZero
+#print axioms Palace.GraphContract.matrixImageBasisLaws
+#print axioms Palace.GraphContract.matrixKernelBasisLaws
+#print axioms Palace.GraphContract.matrixImageBasisExists
+#print axioms Palace.GraphContract.matrixKernelBasisExists
+#print axioms Palace.GraphContract.matrixRankNullityExists
