@@ -1145,6 +1145,155 @@ theorem mapExactListing {A B : Type} (f : A → B) (xs : List A)
       (fun a b ha hb he => injective a b ((listing.member a).1 ha)
         ((listing.member b).1 hb) he)
 
+-- Cartesian enumeration without choice or decidable equality assumptions.
+def gridListing {A B C : Type} (f : A → B → C) (xs : List A) (ys : List B) : List C :=
+  match xs with
+  | [] => []
+  | a :: rest => ys.map (f a) ++ gridListing f rest ys
+
+theorem gridMember {A B C : Type} (f : A → B → C) (xs : List A) (ys : List B) (z : C) :
+    z ∈ gridListing f xs ys ↔ ∃ a b, a ∈ xs ∧ b ∈ ys ∧ f a b = z := by
+  induction xs with
+  | nil =>
+    constructor
+    · intro h
+      cases h
+    · intro h
+      obtain ⟨a,b,ha,hb,he⟩ := h
+      cases ha
+  | cons a rest ih =>
+    constructor
+    · intro h
+      change z ∈ (ys.map (f a) ++ gridListing f rest ys) at h
+      cases appendMemberCases _ _ z h with
+      | inl hm =>
+        obtain ⟨b,hb,he⟩ := mapPreimage (f a) ys z hm
+        exact ⟨a,b,List.Mem.head rest,hb,he⟩
+      | inr hm =>
+        obtain ⟨u,v,hu,hv,he⟩ := ih.1 hm
+        exact ⟨u,v,List.Mem.tail a hu,hv,he⟩
+    · intro h
+      obtain ⟨u,v,hu,hv,he⟩ := h
+      cases hu with
+      | head =>
+        have hm := mappedMember (f a) hv
+        rw [he] at hm
+        exact appendMemberLeft _ _ _ hm
+      | tail _ ht =>
+        exact appendMemberRight _ _ _ (ih.2 ⟨u,v,ht,hv,he⟩)
+
+theorem gridDistinct {A B C : Type} (f : A → B → C) {xs : List A} {ys : List B}
+    (hx : DistinctList xs) (hy : DistinctList ys)
+    (injective : ∀ a b c d, a ∈ xs → c ∈ xs → b ∈ ys → d ∈ ys →
+      f a b = f c d → a = c ∧ b = d) : DistinctList (gridListing f xs ys) := by
+  induction hx with
+  | nil => exact DistinctList.nil
+  | @cons a rest fresh _prior ih =>
+    apply appendDistinct
+    · exact mapDistinct (f a) hy (fun b d hb hd he =>
+        (injective a b a d (List.Mem.head rest) (List.Mem.head rest) hb hd he).2)
+    · exact ih (fun u b v d hu hv hb hd he =>
+        injective u b v d (List.Mem.tail a hu) (List.Mem.tail a hv) hb hd he)
+    · intro z hz ht
+      obtain ⟨b,hb,he⟩ := mapPreimage (f a) ys z hz
+      obtain ⟨u,d,hu,hd,hf⟩ := (gridMember f rest ys z).1 ht
+      have eq := (injective a b u d (List.Mem.head rest) (List.Mem.tail a hu)
+        hb hd (he.trans hf.symm)).1
+      rw [← eq] at hu
+      exact fresh hu
+
+theorem gridLength {A B C : Type} (f : A → B → C) (xs : List A) (ys : List B) :
+    (gridListing f xs ys).length = xs.length * ys.length := by
+  induction xs with
+  | nil => exact (Nat.zero_mul ys.length).symm
+  | cons a rest ih =>
+    change (ys.map (f a) ++ gridListing f rest ys).length = (rest.length+1)*ys.length
+    rw [listAppendLength, listMapLength, ih, Nat.succ_mul]
+
+theorem gridExact {A B C : Type} (f : A → B → C) (xs : List A) (ys : List B)
+    (p : A → Prop) (q : B → Prop) (t : C → Prop)
+    (px : ExactListing xs p) (qy : ExactListing ys q)
+    (injective : ∀ a b c d, p a → p c → q b → q d →
+      f a b = f c d → a = c ∧ b = d)
+    (cover : ∀ z, t z ↔ ∃ a b, p a ∧ q b ∧ f a b = z) :
+    ExactListing (gridListing f xs ys) t := by
+  constructor
+  · intro z
+    constructor
+    · intro h
+      obtain ⟨a,b,ha,hb,he⟩ := (gridMember f xs ys z).1 h
+      exact (cover z).2 ⟨a,b,(px.member a).1 ha,(qy.member b).1 hb,he⟩
+    · intro h
+      obtain ⟨a,b,ha,hb,he⟩ := (cover z).1 h
+      exact (gridMember f xs ys z).2 ⟨a,b,(px.member a).2 ha,(qy.member b).2 hb,he⟩
+  · exact gridDistinct f px.distinct qy.distinct
+      (fun a b c d ha hc hb hd he => injective a b c d
+        ((px.member a).1 ha) ((px.member c).1 hc)
+        ((qy.member b).1 hb) ((qy.member d).1 hd) he)
+
+def finiteImage {X Y : Type} (p : X → Prop) (a : X → Y) (y : Y) : Prop :=
+  ∃ x, p x ∧ a x = y
+
+def finiteKernel {X Y : Type} (p : X → Prop) (a : X → Y) (zero : Y) (x : X) : Prop :=
+  p x ∧ a x = zero
+
+-- A constructive fiber theorem for exponent-two additive maps.
+-- Representatives and exact finite image/kernel listings are hypotheses.
+theorem fiberProductExact {X Y : Type}
+    (p : X → Prop) (a : X → Y) (addX : X → X → X) (addY : Y → Y → Y)
+    (zero : Y) (lift : Y → X) (im : List Y) (ker : List X)
+    (closed : ∀ x y, p x → p y → p (addX x y))
+    (linear : ∀ x y, p x → p y → a (addX x y) = addY (a x) (a y))
+    (cancelX : ∀ x y, addX (addX x y) y = x)
+    (zeroLeft : ∀ y, addY zero y = y)
+    (selfZero : ∀ y, addY y y = zero)
+    (represent : ∀ y, finiteImage p a y → p (lift y) ∧ a (lift y) = y)
+    (images : ExactListing im (finiteImage p a))
+    (kernels : ExactListing ker (finiteKernel p a zero)) :
+    ExactListing (gridListing (fun y k => addX k (lift y)) im ker) p := by
+  apply gridExact (fun y k => addX k (lift y)) im ker (finiteImage p a)
+    (finiteKernel p a zero) p images kernels
+  · intro y k z j hy hz hk hj same
+    have ly := represent y hy
+    have lz := represent z hz
+    have ky : a (addX k (lift y)) = y := by
+      rw [linear k (lift y) hk.1 ly.1, hk.2, ly.2, zeroLeft]
+    have jz : a (addX j (lift z)) = z := by
+      rw [linear j (lift z) hj.1 lz.1, hj.2, lz.2, zeroLeft]
+    have eq := ky.symm.trans ((congrArg a same).trans jz)
+    refine ⟨eq, ?_⟩
+    rw [← eq] at same
+    exact (cancelX k (lift y)).symm.trans
+      ((congrArg (fun t => addX t (lift y)) same).trans (cancelX j (lift y)))
+  · intro x
+    constructor
+    · intro hx
+      have hy : finiteImage p a (a x) := ⟨x,hx,rfl⟩
+      have ly := represent (a x) hy
+      have hk : finiteKernel p a zero (addX x (lift (a x))) := by
+        constructor
+        · exact closed x (lift (a x)) hx ly.1
+        · rw [linear x (lift (a x)) hx ly.1, ly.2, selfZero]
+      exact ⟨a x,addX x (lift (a x)),hy,hk,cancelX x (lift (a x))⟩
+    · intro h
+      obtain ⟨y,k,hy,hk,he⟩ := h
+      exact he ▸ closed k (lift y) hk.1 (represent y hy).1
+
+theorem fiberProductCount {X Y : Type} (addX : X → X → X)
+    (lift : Y → X) (im : List Y) (ker : List X) :
+    (gridListing (fun y k => addX k (lift y)) im ker).length = im.length * ker.length :=
+  gridLength _ im ker
+
+-- The Euler count balance is conditional on the two rank decompositions.
+theorem eulerCountBalance (n m r h k : Nat) (hn : n = r+h) (hm : m = r+k) :
+    n+k = m+h := by
+  calc
+    n+k = (r+h)+k := congrArg (fun t => t+k) hn
+    _ = r+(h+k) := Nat.add_assoc r h k
+    _ = r+(k+h) := congrArg (Nat.add r) (Nat.add_comm h k)
+    _ = (r+k)+h := (Nat.add_assoc r k h).symm
+    _ = m+h := congrArg (fun t => t+h) hm.symm
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -1229,3 +1378,11 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.bitVectorsCount
 #print axioms Palace.GraphContract.bitVectorsExact
 #print axioms Palace.GraphContract.mapExactListing
+
+#print axioms Palace.GraphContract.gridMember
+#print axioms Palace.GraphContract.gridDistinct
+#print axioms Palace.GraphContract.gridLength
+#print axioms Palace.GraphContract.gridExact
+#print axioms Palace.GraphContract.fiberProductExact
+#print axioms Palace.GraphContract.fiberProductCount
+#print axioms Palace.GraphContract.eulerCountBalance
