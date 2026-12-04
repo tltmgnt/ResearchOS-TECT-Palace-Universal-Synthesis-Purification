@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),247)
+        self.assertEqual(len(names),258)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -890,6 +890,41 @@ theorem fixedControlEmptyConcrete :
                "fixedControlConcreteRanks","fixedControlEmptyConcrete"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_row_elimination_contract(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem eliminationControlConcrete :
+    eliminateRows [0,1] [[false,true],[true,true],[true,false]] =
+      [[true,true],[false,true],[false,false]] := rfl
+theorem eliminationControlRagged :
+    eliminateRows [0,1] [[],[true],[true,true]] =
+      [[true],[false,true],[]] := rfl
+theorem eliminationControlEmpty :
+    eliminateRows [0,1] [] = [] := rfl
+theorem eliminationControlKernel (m : Nat) (a : List (List Bool)) (x : List Bool) :
+    finiteKernel (fun v => v.length = m) (matrixApply (eliminateRows (List.range m) a))
+      (List.replicate (eliminateRows (List.range m) a).length false) x ↔
+    finiteKernel (fun v => v.length = m) (matrixApply a) (List.replicate a.length false) x :=
+  eliminateMatrixKernel m (List.range m) a x
+theorem eliminationControlBit (j : Nat) (p r : List Bool) (h : bitAt j p = true) :
+    bitAt j (clearPivot j p r) = false := clearPivotBit j p r h
+#print axioms eliminationControlConcrete
+#print axioms eliminationControlRagged
+#print axioms eliminationControlEmpty
+#print axioms eliminationControlKernel
+#print axioms eliminationControlBit
+"""
+        path=self.root/"EliminationControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["eliminationControlConcrete","eliminationControlRagged","eliminationControlEmpty",
+               "eliminationControlKernel","eliminationControlBit"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -901,7 +936,7 @@ theorem fixedControlEmptyConcrete :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),247)
+        self.assertEqual(len(report["theorem_names"]),258)
         self.assertTrue(report["arbitrary_boolean_matrix_exact_witness_generation_kernel_checked"])
         self.assertTrue(report["fixed_projection_generated_matrix_witness_counts_kernel_checked"])
         self.assertTrue(report["conditional_finite_subset_sum_basis_existence_kernel_checked"])
@@ -925,6 +960,9 @@ theorem fixedControlEmptyConcrete :
         self.assertTrue(report["fixed_projection_direct_sum_matrix_identities_kernel_checked"])
         self.assertTrue(report["conditional_split_pair_uniqueness_kernel_checked"])
         self.assertFalse(report["general_rank_nullity_kernel_checked"])
+        self.assertTrue(report["scheduled_row_elimination_kernel_preservation_checked"])
+        self.assertTrue(report["elementary_row_operation_kernel_preservation_checked"])
+        self.assertTrue(report["local_pivot_bit_clearing_kernel_checked"])
         self.assertTrue(report["arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked"])
         self.assertTrue(report["arbitrary_matrix_generated_basis_exact_kernel_checked"])
         self.assertTrue(report["fixed_length_greedy_basis_exact_kernel_checked"])
