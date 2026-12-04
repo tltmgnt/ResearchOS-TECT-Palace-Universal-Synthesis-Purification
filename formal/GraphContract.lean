@@ -2325,6 +2325,189 @@ theorem matrixConstructiveRankNullity (m : Nat) (a : List (List Bool)) :
     m = (matrixImageBasis m a).length + (matrixKernelBasis m a).length :=
   matrixBasisRankNullity m a _ _ (matrixImageBasisExact m a) (matrixKernelBasisExact m a)
 
+-- Column-wise row elimination. All kernel statements use the existing
+-- padded dot product, so ragged rows need no extra hypotheses.
+def rowsZero (rows : List (List Bool)) (x : List Bool) : Prop :=
+  match rows with
+  | [] => True
+  | row :: rest => dot row x = false ∧ rowsZero rest x
+
+theorem rowsZeroMatrix (rows : List (List Bool)) (x : List Bool) :
+    rowsZero rows x ↔ matrixApply rows x = List.replicate rows.length false := by
+  induction rows with
+  | nil => exact ⟨fun _ => rfl,fun _ => True.intro⟩
+  | cons row rest ih =>
+    change (dot row x = false ∧ rowsZero rest x) ↔
+      dot row x :: matrixApply rest x = false :: List.replicate rest.length false
+    constructor
+    · intro h
+      rw [h.1, ih.1 h.2]
+    · intro h
+      exact ⟨(List.cons.inj h).1,ih.2 (List.cons.inj h).2⟩
+
+theorem rowSwapZero (a b : List Bool) (rest : List (List Bool)) (x : List Bool) :
+    rowsZero (a :: b :: rest) x ↔ rowsZero (b :: a :: rest) x := by
+  change (dot a x = false ∧ dot b x = false ∧ rowsZero rest x) ↔
+    (dot b x = false ∧ dot a x = false ∧ rowsZero rest x)
+  exact ⟨fun h => ⟨h.2.1,h.1,h.2.2⟩,fun h => ⟨h.2.1,h.1,h.2.2⟩⟩
+
+theorem rowAddZero (a b : List Bool) (rest : List (List Bool)) (x : List Bool) :
+    rowsZero (a :: b :: rest) x ↔ rowsZero (a :: xorVector b a :: rest) x := by
+  change (dot a x = false ∧ dot b x = false ∧ rowsZero rest x) ↔
+    (dot a x = false ∧ dot (xorVector b a) x = false ∧ rowsZero rest x)
+  rw [dotAddLeft]
+  constructor
+  · intro h
+    exact ⟨h.1,by rw [h.1,h.2.1]; rfl,h.2.2⟩
+  · intro h
+    have hb := h.2.1
+    rw [h.1,xorRightZero] at hb
+    exact ⟨h.1,hb,h.2.2⟩
+
+theorem bitAtXor (j : Nat) (a b : List Bool) :
+    bitAt j (xorVector a b) = Bool.xor (bitAt j a) (bitAt j b) := by
+  induction j generalizing a b with
+  | zero =>
+    cases a <;> cases b <;> simp only [xorVector, bitAt, xorLeftZero, xorRightZero]
+  | succ j ih =>
+    cases a with
+    | nil => cases b <;> simp only [xorVector, bitAt, xorLeftZero, xorRightZero]
+    | cons c cs =>
+      cases b with
+      | nil => simp only [xorVector, bitAt, xorRightZero]
+      | cons d ds => exact ih cs ds
+
+def takePivot (j : Nat) : List (List Bool) → Option (List Bool × List (List Bool))
+  | [] => none
+  | row :: rest =>
+    if bitAt j row then some (row,rest)
+    else match takePivot j rest with
+      | none => none
+      | some (p,tail) => some (p,row :: tail)
+
+theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
+    (tail : List (List Bool)) (h : takePivot j rows = some (p,tail)) (x : List Bool) :
+    rowsZero rows x ↔ rowsZero (p :: tail) x := by
+  induction rows generalizing tail with
+  | nil => cases h
+  | cons row rest ih =>
+    unfold takePivot at h
+    cases hb : bitAt j row with
+    | true =>
+      simp [hb] at h
+      cases h
+      exact ⟨fun h => h,fun h => h⟩
+    | false =>
+      simp [hb] at h
+      cases hp : takePivot j rest with
+      | none => rw [hp] at h; cases h
+      | some pair =>
+        cases pair with
+        | mk q ts =>
+          rw [hp] at h
+          cases h
+          have he := ih ts hp
+          change (dot row x = false ∧ rowsZero rest x) ↔
+            (dot p x = false ∧ dot row x = false ∧ rowsZero ts x)
+          constructor
+          · intro h
+            have hh := he.1 h.2
+            exact ⟨hh.1,h.1,hh.2⟩
+          · intro h
+            exact ⟨h.2.1,he.2 ⟨h.1,h.2.2⟩⟩
+
+theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
+    (tail : List (List Bool)) (h : takePivot j rows = some (p,tail)) :
+    bitAt j p = true := by
+  induction rows generalizing tail with
+  | nil => cases h
+  | cons row rest ih =>
+    unfold takePivot at h
+    cases hb : bitAt j row with
+    | true =>
+      simp [hb] at h
+      cases h
+      exact hb
+    | false =>
+      simp [hb] at h
+      cases hp : takePivot j rest with
+      | none => rw [hp] at h; cases h
+      | some pair =>
+        cases pair with
+        | mk q ts =>
+          rw [hp] at h
+          cases h
+          exact ih ts hp
+
+def clearPivot (j : Nat) (p row : List Bool) : List Bool :=
+  if bitAt j row then xorVector row p else row
+
+theorem clearPivotDot (j : Nat) (p row x : List Bool) (hp : dot p x = false) :
+    dot (clearPivot j p row) x = dot row x := by
+  unfold clearPivot
+  cases h : bitAt j row with
+  | false => simp [h]
+  | true => simp [h, dotAddLeft, hp, xorRightZero]
+
+theorem clearPivotBit (j : Nat) (p row : List Bool) (hp : bitAt j p = true) :
+    bitAt j (clearPivot j p row) = false := by
+  unfold clearPivot
+  cases h : bitAt j row with
+  | false => simp [h]
+  | true => simp [h, bitAtXor, hp]
+
+theorem clearRowsZero (j : Nat) (p : List Bool) (rows : List (List Bool))
+    (x : List Bool) (hp : dot p x = false) :
+    rowsZero (rows.map (clearPivot j p)) x ↔ rowsZero rows x := by
+  induction rows with
+  | nil => exact ⟨fun h => h,fun h => h⟩
+  | cons row rest ih =>
+    change (dot (clearPivot j p row) x = false ∧ rowsZero (rest.map (clearPivot j p)) x) ↔
+      (dot row x = false ∧ rowsZero rest x)
+    rw [clearPivotDot j p row x hp, ih]
+
+-- Structural recursion on the explicit column schedule; no fuel search
+-- over all domain vectors. Unprocessed rows are retained.
+def eliminateRows : List Nat → List (List Bool) → List (List Bool)
+  | [], rows => rows
+  | j :: js, rows =>
+    match takePivot j rows with
+    | none => eliminateRows js rows
+    | some (p,tail) => p :: eliminateRows js (tail.map (clearPivot j p))
+
+theorem eliminateRowsZero (cols : List Nat) (rows : List (List Bool)) (x : List Bool) :
+    rowsZero (eliminateRows cols rows) x ↔ rowsZero rows x := by
+  induction cols generalizing rows with
+  | nil => exact ⟨fun h => h,fun h => h⟩
+  | cons j js ih =>
+    unfold eliminateRows
+    cases hp : takePivot j rows with
+    | none => exact ih rows
+    | some pair =>
+      cases pair with
+      | mk p tail =>
+        have he := takePivotZero j rows p tail hp x
+        change (dot p x = false ∧ rowsZero (eliminateRows js (tail.map (clearPivot j p))) x) ↔ rowsZero rows x
+        constructor
+        · intro h
+          exact he.2 ⟨h.1,(clearRowsZero j p tail x h.1).1 ((ih _).1 h.2)⟩
+        · intro h
+          have ht := he.1 h
+          exact ⟨ht.1,(ih _).2 ((clearRowsZero j p tail x ht.1).2 ht.2)⟩
+
+theorem eliminateMatrixKernel (m : Nat) (cols : List Nat) (rows : List (List Bool))
+    (x : List Bool) :
+    finiteKernel (fun v => v.length = m) (matrixApply (eliminateRows cols rows))
+      (List.replicate (eliminateRows cols rows).length false) x ↔
+    finiteKernel (fun v => v.length = m) (matrixApply rows) (List.replicate rows.length false) x := by
+  constructor
+  · intro h
+    exact ⟨h.1,(rowsZeroMatrix rows x).1 ((eliminateRowsZero cols rows x).1
+      ((rowsZeroMatrix (eliminateRows cols rows) x).2 h.2))⟩
+  · intro h
+    exact ⟨h.1,(rowsZeroMatrix (eliminateRows cols rows) x).1 ((eliminateRowsZero cols rows x).2
+      ((rowsZeroMatrix rows x).2 h.2))⟩
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -2475,3 +2658,15 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.matrixImageBasisExact
 #print axioms Palace.GraphContract.matrixKernelBasisExact
 #print axioms Palace.GraphContract.matrixConstructiveRankNullity
+
+#print axioms Palace.GraphContract.rowsZeroMatrix
+#print axioms Palace.GraphContract.rowSwapZero
+#print axioms Palace.GraphContract.rowAddZero
+#print axioms Palace.GraphContract.bitAtXor
+#print axioms Palace.GraphContract.takePivotZero
+#print axioms Palace.GraphContract.takePivotBit
+#print axioms Palace.GraphContract.clearPivotDot
+#print axioms Palace.GraphContract.clearPivotBit
+#print axioms Palace.GraphContract.clearRowsZero
+#print axioms Palace.GraphContract.eliminateRowsZero
+#print axioms Palace.GraphContract.eliminateMatrixKernel
