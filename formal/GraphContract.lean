@@ -509,6 +509,147 @@ theorem splitFactorCoordinates {R Y : Type}
     (r t : R) (h : b r = b t) : r = t :=
   (leftInverse r).symm.trans ((congrArg l h).trans (leftInverse t))
 
+-- Boolean vectors use zero padding for addition and dot products.
+-- On equal-length lists this is ordinary coordinatewise F2 addition.
+def xorVector : List Bool → List Bool → List Bool
+  | [], ys => ys
+  | xs, [] => xs
+  | a :: xs, b :: ys => Bool.xor a b :: xorVector xs ys
+
+theorem xorLeftZero (a : Bool) : Bool.xor false a = a := by
+  cases a <;> rfl
+
+theorem xorRightZero (a : Bool) : Bool.xor a false = a := by
+  cases a <;> rfl
+
+theorem andXor (a b c : Bool) :
+    (a && Bool.xor b c) = Bool.xor (a && b) (a && c) := by
+  cases a <;> cases b <;> cases c <;> rfl
+
+theorem xorFour (a b c d : Bool) :
+    Bool.xor (Bool.xor a b) (Bool.xor c d) =
+      Bool.xor (Bool.xor a c) (Bool.xor b d) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> rfl
+
+theorem dotAdd (row xs ys : List Bool) :
+    dot row (xorVector xs ys) = Bool.xor (dot row xs) (dot row ys) := by
+  induction row generalizing xs ys with
+  | nil => rfl
+  | cons a rest ih =>
+    cases xs with
+    | nil =>
+      cases ys with
+      | nil => rfl
+      | cons c cs => exact (xorLeftZero (dot (a :: rest) (c :: cs))).symm
+    | cons b bs =>
+      cases ys with
+      | nil => exact (xorRightZero (dot (a :: rest) (b :: bs))).symm
+      | cons c cs =>
+        change Bool.xor (a && Bool.xor b c) (dot rest (xorVector bs cs)) =
+          Bool.xor (Bool.xor (a && b) (dot rest bs))
+            (Bool.xor (a && c) (dot rest cs))
+        rw [andXor, ih bs cs]
+        exact xorFour (a && b) (a && c) (dot rest bs) (dot rest cs)
+
+def matrixApply (a : List (List Bool)) (x : List Bool) : List Bool :=
+  a.map (fun row => dot row x)
+
+theorem matrixApplyAdd (a : List (List Bool)) (x y : List Bool) :
+    matrixApply a (xorVector x y) =
+      xorVector (matrixApply a x) (matrixApply a y) := by
+  induction a with
+  | nil => rfl
+  | cons row rows ih =>
+    change dot row (xorVector x y) :: matrixApply rows (xorVector x y) =
+      Bool.xor (dot row x) (dot row y) ::
+        xorVector (matrixApply rows x) (matrixApply rows y)
+    rw [dotAdd, ih]
+
+theorem composeApplyAdd (a b : List (List Bool)) (x y : List Bool) :
+    matrixApply a (matrixApply b (xorVector x y)) =
+      xorVector (matrixApply a (matrixApply b x)) (matrixApply a (matrixApply b y)) := by
+  calc
+    matrixApply a (matrixApply b (xorVector x y)) =
+        matrixApply a (xorVector (matrixApply b x) (matrixApply b y)) :=
+      congrArg (matrixApply a) (matrixApplyAdd b x y)
+    _ = _ := matrixApplyAdd a (matrixApply b x) (matrixApply b y)
+
+def basisVector (n i : Nat) : List Bool :=
+  (List.range n).map (fun j => i == j)
+
+-- Finite coordinate words allow arbitrary repetition and cancellation.
+def wordVector (n : Nat) : List Nat → List Bool
+  | [] => List.replicate n false
+  | i :: rest => xorVector (basisVector n i) (wordVector n rest)
+
+inductive BasisAgreement (n : Nat) (f g : List Bool → List Bool) :
+    List Nat → Prop where
+  | nil : BasisAgreement n f g []
+  | cons {i : Nat} {rest : List Nat} :
+      f (basisVector n i) = g (basisVector n i) →
+      BasisAgreement n f g rest → BasisAgreement n f g (i :: rest)
+
+theorem basisAgreementAt {n : Nat} {f g : List Bool → List Bool} {indices : List Nat}
+    (h : BasisAgreement n f g indices) :
+    ∀ i, i ∈ indices → f (basisVector n i) = g (basisVector n i) := by
+  induction h with
+  | nil =>
+    intro i hi
+    cases hi
+  | @cons i rest hi _prior ih =>
+    intro j hj
+    cases hj with
+    | head => exact hi
+    | tail _ hm => exact ih j hm
+
+theorem mapsAgreeOnWords (n : Nat) (f g : List Bool → List Bool)
+    (fAdd : ∀ x y, f (xorVector x y) = xorVector (f x) (f y))
+    (gAdd : ∀ x y, g (xorVector x y) = xorVector (g x) (g y))
+    (zeroAgree : f (List.replicate n false) = g (List.replicate n false))
+    (indices : List Nat) (agree : BasisAgreement n f g indices)
+    (word : List Nat) (inside : ∀ i, i ∈ word → i ∈ indices) :
+    f (wordVector n word) = g (wordVector n word) := by
+  induction word with
+  | nil => exact zeroAgree
+  | cons i rest ih =>
+    have headEq := basisAgreementAt agree i (inside i (List.Mem.head rest))
+    have tailEq := ih (fun j hj => inside j (List.Mem.tail i hj))
+    change f (xorVector (basisVector n i) (wordVector n rest)) =
+      g (xorVector (basisVector n i) (wordVector n rest))
+    calc
+      _ = xorVector (f (basisVector n i)) (f (wordVector n rest)) := fAdd _ _
+      _ = xorVector (g (basisVector n i)) (g (wordVector n rest)) := by rw [headEq, tailEq]
+      _ = _ := (gAdd _ _).symm
+
+-- Abstract kernel/image splitting; these hypotheses are stated explicitly.
+theorem splitKernel {X R Y : Type}
+    (a : X → Y) (b : R → Y) (c : X → R) (l : Y → R)
+    (factor : ∀ x, a x = b (c x)) (leftInv : ∀ r, l (b r) = r)
+    (zeroR : R) (zeroY : Y) (zeroB : b zeroR = zeroY) (x : X) :
+    a x = zeroY ↔ c x = zeroR := by
+  constructor
+  · intro h
+    apply splitFactorCoordinates b l leftInv
+    exact (factor x).symm.trans (h.trans zeroB.symm)
+  · intro h
+    exact (factor x).trans ((congrArg b h).trans zeroB)
+
+theorem splitDecompose {X R : Type}
+    (addX : X → X → X) (addR : R → R → R)
+    (c : X → R) (s : R → X) (zeroR : R)
+    (linearC : ∀ x y, c (addX x y) = addR (c x) (c y))
+    (rightInv : ∀ r, c (s r) = r)
+    (cancelR : ∀ r, addR r r = zeroR)
+    (cancelX : ∀ x y, addX (addX x y) y = x) (x : X) :
+    c (addX x (s (c x))) = zeroR ∧
+    addX (addX x (s (c x))) (s (c x)) = x := by
+  constructor
+  · calc
+      _ = addR (c x) (c (s (c x))) := linearC _ _
+      _ = addR (c x) (c x) := congrArg (addR (c x)) (rightInv (c x))
+      _ = zeroR := cancelR (c x)
+  · exact cancelX x (s (c x))
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -543,3 +684,11 @@ end Palace.GraphContract
 
 #print axioms Palace.GraphContract.splitFactorImage
 #print axioms Palace.GraphContract.splitFactorCoordinates
+
+#print axioms Palace.GraphContract.dotAdd
+#print axioms Palace.GraphContract.matrixApplyAdd
+#print axioms Palace.GraphContract.composeApplyAdd
+#print axioms Palace.GraphContract.basisAgreementAt
+#print axioms Palace.GraphContract.mapsAgreeOnWords
+#print axioms Palace.GraphContract.splitKernel
+#print axioms Palace.GraphContract.splitDecompose
