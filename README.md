@@ -152,3 +152,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Constructive cardinality invariance
 
 [Phase XXXIII](docs/CARDINALITY_INVARIANCE.md) adds exact-listing count invariance, enumeration-independent conditional fiber cardinality and fixed graph count certificates in RC17. General constructive basis existence and unconditional rank-nullity remain open.
+
+## Constructive finite subset-sum bases
+
+[Phase XXXIV](docs/CONSTRUCTIVE_BASIS.md) adds conditional constructive finite basis existence, exact subset-sum dimension uniqueness, fixed projection dimension certificates and a separate bounded software elimination routine in RC18. RC17's failed axiom control is corrected but unconfirmed; general arbitrary-matrix rank-nullity and independent evaluation remain open.

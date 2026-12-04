@@ -1405,6 +1405,228 @@ theorem coordinateCountInvariant {A : Type} (n : Nat) (f : List Bool → A)
       (bitVectorsExact n) injective cover)).trans
     ((listMapLength f (bitVectors n)).trans (bitVectorsCount n))
 
+-- A basis is a finite generator list whose subset-sum listing is exact
+-- and duplicate-free. The additive laws and finite membership decisions
+-- are explicit parameters, not classical choice.
+structure BasisAddLaws {A : Type} (add : A → A → A) (zero : A) : Prop where
+  leftZero : ∀ a, add zero a = a
+  assoc : ∀ a b c, add (add a b) c = add a (add b c)
+  comm : ∀ a b, add a b = add b a
+  cancelRight : ∀ a b, add (add a b) b = a
+
+def basisValues {A : Type} (add : A → A → A) (zero : A) : List A → List A
+  | [] => [zero]
+  | v :: bs =>
+    let xs := basisValues add zero bs
+    xs ++ xs.map (fun x => add x v)
+
+theorem basisValuesZero {A : Type} (add : A → A → A) (zero : A) (bs : List A) :
+    zero ∈ basisValues add zero bs := by
+  induction bs with
+  | nil => exact List.Mem.head []
+  | cons v rest ih => exact appendMemberLeft _ _ _ ih
+
+theorem translateRight {A : Type} {add : A → A → A} {zero : A}
+    (laws : BasisAddLaws add zero) (x y v : A) :
+    add (add x v) y = add (add x y) v := by
+  calc
+    _ = add x (add v y) := laws.assoc x v y
+    _ = add x (add y v) := congrArg (add x) (laws.comm v y)
+    _ = _ := (laws.assoc x y v).symm
+
+theorem translateBoth {A : Type} {add : A → A → A} {zero : A}
+    (laws : BasisAddLaws add zero) (x y v : A) :
+    add (add x v) (add y v) = add x y := by
+  calc
+    _ = add (add (add x v) y) v := (laws.assoc (add x v) y v).symm
+    _ = add (add (add x y) v) v := congrArg (fun t => add t v) (translateRight laws x y v)
+    _ = _ := laws.cancelRight (add x y) v
+
+theorem basisValuesClosed {A : Type} (add : A → A → A) (zero : A)
+    (laws : BasisAddLaws add zero) (bs : List A) :
+    ∀ x y, x ∈ basisValues add zero bs → y ∈ basisValues add zero bs →
+      add x y ∈ basisValues add zero bs := by
+  induction bs with
+  | nil =>
+    intro x y hx hy
+    cases hx with
+    | head =>
+      cases hy with
+      | head =>
+        rw [laws.leftZero]
+        exact List.Mem.head []
+      | tail _ hm => cases hm
+    | tail _ hm => cases hm
+  | cons v rest ih =>
+    intro x y hx hy
+    let xs := basisValues add zero rest
+    change x ∈ xs ++ xs.map (fun t => add t v) at hx
+    change y ∈ xs ++ xs.map (fun t => add t v) at hy
+    change add x y ∈ xs ++ xs.map (fun t => add t v)
+    cases appendMemberCases _ _ x hx with
+    | inl hx0 =>
+      cases appendMemberCases _ _ y hy with
+      | inl hy0 => exact appendMemberLeft _ _ _ (ih x y hx0 hy0)
+      | inr hy1 =>
+        obtain ⟨b,hb,he⟩ := mapPreimage (fun t => add t v) xs y hy1
+        rw [← he, ← laws.assoc]
+        exact appendMemberRight _ _ _ (mappedMember (fun t => add t v) (ih x b hx0 hb))
+    | inr hx1 =>
+      obtain ⟨a,ha,he⟩ := mapPreimage (fun t => add t v) xs x hx1
+      cases appendMemberCases _ _ y hy with
+      | inl hy0 =>
+        rw [← he, translateRight laws]
+        exact appendMemberRight _ _ _ (mappedMember (fun t => add t v) (ih a y ha hy0))
+      | inr hy1 =>
+        obtain ⟨b,hb,hf⟩ := mapPreimage (fun t => add t v) xs y hy1
+        rw [← he, ← hf, translateBoth laws]
+        exact appendMemberLeft _ _ _ (ih a b ha hb)
+
+theorem basisExtendDistinct {A : Type} (add : A → A → A) (zero : A)
+    (laws : BasisAddLaws add zero) (bs : List A) (v : A)
+    (old : DistinctList (basisValues add zero bs))
+    (fresh : v ∈ basisValues add zero bs → False) :
+    DistinctList (basisValues add zero (v :: bs)) := by
+  let xs := basisValues add zero bs
+  change DistinctList (xs ++ xs.map (fun t => add t v))
+  apply appendDistinct old
+  · exact mapDistinct (fun t => add t v) old (fun a b _ _ h =>
+      (laws.cancelRight a v).symm.trans
+        ((congrArg (fun t => add t v) h).trans (laws.cancelRight b v)))
+  · intro z hz ht
+    obtain ⟨x,hx,he⟩ := mapPreimage (fun t => add t v) xs z ht
+    have hv : add z x = v := by
+      calc
+        _ = add (add x v) x := congrArg (fun t => add t x) he.symm
+        _ = add (add v x) x := congrArg (fun t => add t x) (laws.comm x v)
+        _ = v := laws.cancelRight v x
+    have hm := basisValuesClosed add zero laws bs z x hz hx
+    exact fresh (hv ▸ hm)
+
+theorem basisValuesCount {A : Type} (add : A → A → A) (zero : A) (bs : List A) :
+    (basisValues add zero bs).length = 2^bs.length := by
+  induction bs with
+  | nil => rfl
+  | cons v rest ih =>
+    change (basisValues add zero rest ++
+      (basisValues add zero rest).map (fun t => add t v)).length = 2^(rest.length+1)
+    rw [listAppendLength, listMapLength, ih, Nat.pow_succ, Nat.mul_two]
+
+-- Process a finite list from tail to head; retain the existing basis when
+-- the next element is already spanned, otherwise extend by that element.
+theorem basisCoverFinite {A : Type} (add : A → A → A) (zero : A)
+    (laws : BasisAddLaws add zero)
+    (membership : ∀ a (xs : List A), a ∈ xs ∨ (a ∈ xs → False))
+    (p : A → Prop) (pzero : p zero)
+    (closed : ∀ a b, p a → p b → p (add a b))
+    (todo : List A) (inside : ∀ a, a ∈ todo → p a) :
+    ∃ bs : List A, DistinctList (basisValues add zero bs) ∧
+      (∀ a, a ∈ basisValues add zero bs → p a) ∧
+      (∀ a, a ∈ todo → a ∈ basisValues add zero bs) := by
+  induction todo with
+  | nil =>
+    refine ⟨[], DistinctList.cons ?_ DistinctList.nil, ?_, ?_⟩
+    · intro h
+      cases h
+    · intro a ha
+      cases ha with
+      | head => exact pzero
+      | tail _ hm => cases hm
+    · intro a ha
+      cases ha
+  | cons v rest ih =>
+    obtain ⟨bs,hd,hp,hcover⟩ := ih (fun a ha => inside a (List.Mem.tail v ha))
+    cases membership v (basisValues add zero bs) with
+    | inl hv =>
+      refine ⟨bs,hd,hp,?_⟩
+      intro a ha
+      cases ha with
+      | head => exact hv
+      | tail _ hm => exact hcover a hm
+    | inr hv =>
+      refine ⟨v :: bs,basisExtendDistinct add zero laws bs v hd hv,?_,?_⟩
+      · intro a ha
+        change a ∈ basisValues add zero bs ++
+          (basisValues add zero bs).map (fun t => add t v) at ha
+        cases appendMemberCases _ _ a ha with
+        | inl hm => exact hp a hm
+        | inr hm =>
+          obtain ⟨x,hx,he⟩ := mapPreimage (fun t => add t v) _ a hm
+          exact he ▸ closed x v (hp x hx) (inside v (List.Mem.head rest))
+      · intro a ha
+        cases ha with
+        | head =>
+          have hm := mappedMember (fun t => add t v) (basisValuesZero add zero bs)
+          change add zero v ∈ (basisValues add zero bs).map (fun t => add t v) at hm
+          rw [laws.leftZero v] at hm
+          exact appendMemberRight _ _ _ hm
+        | tail _ hm => exact appendMemberLeft _ _ _ (hcover a hm)
+
+theorem finiteBasisExists {A : Type} (add : A → A → A) (zero : A)
+    (laws : BasisAddLaws add zero)
+    (membership : ∀ a (xs : List A), a ∈ xs ∨ (a ∈ xs → False))
+    (p : A → Prop) (pzero : p zero)
+    (closed : ∀ a b, p a → p b → p (add a b))
+    (xs : List A) (listing : ExactListing xs p) :
+    ∃ bs : List A, ExactListing (basisValues add zero bs) p := by
+  obtain ⟨bs,hd,hp,hcover⟩ := basisCoverFinite add zero laws membership p pzero closed xs
+    (fun a ha => (listing.member a).1 ha)
+  exact ⟨bs,⟨fun a => ⟨hp a,fun ha => hcover a ((listing.member a).2 ha)⟩,hd⟩⟩
+
+theorem doubleSucc (n : Nat) : (n+1)+(n+1) = (n+n)+2 :=
+  Nat.succ_add n (n+1)
+
+theorem doubleInjective (a b : Nat) (h : a+a = b+b) : a = b := by
+  induction a generalizing b with
+  | zero =>
+    cases b with
+    | zero => rfl
+    | succ b => cases (h.trans (doubleSucc b))
+  | succ a ih =>
+    cases b with
+    | zero => cases ((doubleSucc a).symm.trans h)
+    | succ b =>
+      have he := (doubleSucc a).symm.trans (h.trans (doubleSucc b))
+      exact congrArg Nat.succ (ih b (Nat.succ.inj (Nat.succ.inj he)))
+
+theorem powTwoSuccForm (n : Nat) : ∃ k : Nat, 2^n = k+1 := by
+  induction n with
+  | zero => exact ⟨0,rfl⟩
+  | succ n ih =>
+    obtain ⟨k,hk⟩ := ih
+    refine ⟨k+k+1,?_⟩
+    rw [Nat.pow_succ, Nat.mul_two, hk] <;> exact doubleSucc k
+
+theorem powTwoInjective (a b : Nat) (h : 2^a = 2^b) : a = b := by
+  induction a generalizing b with
+  | zero =>
+    cases b with
+    | zero => rfl
+    | succ b =>
+      obtain ⟨k,hk⟩ := powTwoSuccForm b
+      rw [Nat.pow_succ, Nat.mul_two, hk] at h
+      have bad : 1 = (k+k)+2 := h.trans (doubleSucc k)
+      cases (Nat.succ.inj bad)
+  | succ a ih =>
+    cases b with
+    | zero =>
+      obtain ⟨k,hk⟩ := powTwoSuccForm a
+      rw [Nat.pow_succ, Nat.mul_two, hk] at h
+      have bad : (k+k)+2 = 1 := (doubleSucc k).symm.trans h
+      cases (Nat.succ.inj bad)
+    | succ b =>
+      rw [Nat.pow_succ, Nat.pow_succ, Nat.mul_two, Nat.mul_two] at h
+      exact congrArg Nat.succ (ih b (doubleInjective _ _ h))
+
+theorem finiteBasisDimensionUnique {A : Type} (add : A → A → A) (zero : A)
+    (p : A → Prop) (bs cs : List A)
+    (hb : ExactListing (basisValues add zero bs) p)
+    (hc : ExactListing (basisValues add zero cs) p) :
+    bs.length = cs.length :=
+  powTwoInjective bs.length cs.length
+    ((basisValuesCount add zero bs).symm.trans
+      ((exactListingCountInvariant _ _ p hb hc).trans (basisValuesCount add zero cs)))
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -1503,3 +1725,17 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.exactListingCountInvariant
 #print axioms Palace.GraphContract.finiteFiberCardinality
 #print axioms Palace.GraphContract.coordinateCountInvariant
+
+#print axioms Palace.GraphContract.basisValuesZero
+#print axioms Palace.GraphContract.translateRight
+#print axioms Palace.GraphContract.translateBoth
+#print axioms Palace.GraphContract.basisValuesClosed
+#print axioms Palace.GraphContract.basisExtendDistinct
+#print axioms Palace.GraphContract.basisValuesCount
+#print axioms Palace.GraphContract.basisCoverFinite
+#print axioms Palace.GraphContract.finiteBasisExists
+#print axioms Palace.GraphContract.doubleSucc
+#print axioms Palace.GraphContract.doubleInjective
+#print axioms Palace.GraphContract.powTwoSuccForm
+#print axioms Palace.GraphContract.powTwoInjective
+#print axioms Palace.GraphContract.finiteBasisDimensionUnique

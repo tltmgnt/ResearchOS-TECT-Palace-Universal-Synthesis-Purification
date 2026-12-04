@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),190)
+        self.assertEqual(len(names),207)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -112,6 +112,9 @@ class GraphContractTests(unittest.TestCase):
             parts.append(card)
             parts.append(formal.emit_fiber(name,case,rank_witness))
             parts.append(formal.emit_invariance(name,case,rank_witness))
+            basis,_=formal.emit_basis_dimension(name,case,rank_witness)
+            parts.append(basis)
+            names.extend("Palace.FullProjection."+name+s for s in formal.BASIS_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.INVARIANCE_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.FIBER_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.CARDINALITY_SUFFIXES)
@@ -633,6 +636,112 @@ theorem coordinateCountControl :
                "coordinateCountControl"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    def test_greedy_basis_span_exhaustive_five_vertex_graphs(self):
+        possible=list(combinations(range(5),2))
+        for mask in range(1<<len(possible)):
+            edges=[e for i,e in enumerate(possible) if mask & (1<<i)]
+            columns=[[v in e for v in range(5)] for e in edges]
+            chosen=formal.greedy_basis(columns,5)
+            values=[sum(int(b)<<i for i,b in enumerate(col)) for col in columns]
+            full={0}
+            for v in values:
+                full=full|{x^v for x in full}
+            reduced={0}
+            for j in chosen:
+                shifted={x^values[j] for x in reduced}
+                self.assertFalse(reduced & shifted)
+                reduced |= shifted
+            self.assertEqual(reduced,full)
+        self.assertEqual(formal.greedy_basis([[False,False],[True,False],[True,False],[False,True]],2),[1,3])
+        with self.assertRaises(ValueError):
+            formal.greedy_basis([[True]],2)
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_constructive_basis_and_dimension_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem boolBasisLaws : BasisAddLaws Bool.xor false := by
+  constructor
+  · exact xorLeftZero
+  · intro a b c
+    cases a <;> cases b <;> cases c <;> rfl
+  · intro a b
+    cases a <;> cases b <;> rfl
+  · intro a b
+    cases a <;> cases b <;> rfl
+theorem boolBasisMembership (a : Bool) (xs : List Bool) :
+    a ∈ xs ∨ (a ∈ xs → False) := by
+  induction xs with
+  | nil =>
+    apply Or.inr
+    intro h
+    cases h
+  | cons b rest ih =>
+    have same : a = b ∨ (a = b → False) := by
+      cases a <;> cases b
+      · exact Or.inl rfl
+      · exact Or.inr (fun h => by cases h)
+      · exact Or.inr (fun h => by cases h)
+      · exact Or.inl rfl
+    cases same with
+    | inl he =>
+      cases he
+      exact Or.inl (List.Mem.head rest)
+    | inr hn =>
+      cases ih with
+      | inl hm => exact Or.inl (List.Mem.tail b hm)
+      | inr ht =>
+        apply Or.inr
+        intro h
+        cases h with
+        | head => exact hn rfl
+        | tail _ hm => exact ht hm
+theorem boolBasisDomain : ExactListing [false,true] (fun _ : Bool => True) := by
+  constructor
+  · intro a
+    constructor
+    · intro _h
+      exact True.intro
+    · intro _h
+      cases a
+      · exact List.Mem.head [true]
+      · exact List.Mem.tail false (List.Mem.head [])
+  · apply DistinctList.cons
+    · intro h
+      cases h with
+      | tail _ hm => cases hm
+    · apply DistinctList.cons
+      · intro h
+        cases h
+      · exact DistinctList.nil
+theorem boolBasisExists :
+    ∃ bs : List Bool, ExactListing (basisValues Bool.xor false bs) (fun _ => True) :=
+  finiteBasisExists Bool.xor false boolBasisLaws boolBasisMembership
+    (fun _ => True) True.intro (fun _ _ _ _ => True.intro) [false,true] boolBasisDomain
+theorem boolBasisDimension (bs : List Bool)
+    (h : ExactListing (basisValues Bool.xor false bs) (fun _ => True)) : bs.length = 1 :=
+  finiteBasisDimensionUnique Bool.xor false (fun _ => True) bs [true] h boolBasisDomain
+theorem badDimensionRejected : ¬ (2^2 = (2^3 : Nat)) := by
+  intro h
+  have bad : 0 = 1 := Nat.succ.inj (Nat.succ.inj (powTwoInjective 2 3 h))
+  cases bad
+#print axioms boolBasisLaws
+#print axioms boolBasisMembership
+#print axioms boolBasisDomain
+#print axioms boolBasisExists
+#print axioms boolBasisDimension
+#print axioms badDimensionRejected
+"""
+        path=self.root/"BasisControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["boolBasisLaws","boolBasisMembership","boolBasisDomain",
+               "boolBasisExists","boolBasisDimension","badDimensionRejected"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -644,7 +753,10 @@ theorem coordinateCountControl :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),190)
+        self.assertEqual(len(report["theorem_names"]),207)
+        self.assertTrue(report["conditional_finite_subset_sum_basis_existence_kernel_checked"])
+        self.assertTrue(report["exact_subset_sum_basis_dimension_uniqueness_kernel_checked"])
+        self.assertTrue(report["fixed_projection_subset_sum_basis_dimension_kernel_checked"])
         self.assertTrue(report["exact_listing_cardinality_invariance_kernel_checked"])
         self.assertTrue(report["conditional_enumeration_independent_fiber_cardinality_kernel_checked"])
         self.assertTrue(report["fixed_projection_enumeration_independent_cardinality_kernel_checked"])
