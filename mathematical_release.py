@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.18"
+VERSION = "0.2.0-rc.19"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -74,6 +74,7 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                           "fixed_projection_coordinate_product_listing":"kernel_replayed",
                           "fixed_projection_enumeration_independent_cardinality":"kernel_replayed",
                           "fixed_projection_subset_sum_basis_dimension":"kernel_replayed",
+                          "fixed_projection_generated_matrix_witness_counts":"kernel_replayed",
                           "scoped_kernel_memory":"fresh_kernel_replay_matched",
                           "software_advisory":"replayed",
                           "upstream_federation":"not_executed_in_this_rehearsal"},
@@ -119,6 +120,8 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "conditional_finite_subset_sum_basis_existence_kernel_checked":formal_report["conditional_finite_subset_sum_basis_existence_kernel_checked"],
                             "exact_subset_sum_basis_dimension_uniqueness_kernel_checked":formal_report["exact_subset_sum_basis_dimension_uniqueness_kernel_checked"],
                             "fixed_projection_subset_sum_basis_dimension_kernel_checked":formal_report["fixed_projection_subset_sum_basis_dimension_kernel_checked"],
+                            "arbitrary_boolean_matrix_exact_witness_generation_kernel_checked":formal_report["arbitrary_boolean_matrix_exact_witness_generation_kernel_checked"],
+                            "fixed_projection_generated_matrix_witness_counts_kernel_checked":formal_report["fixed_projection_generated_matrix_witness_counts_kernel_checked"],
                             "general_row_composition_action_kernel_checked":formal_report["general_row_composition_action_kernel_checked"],
                             "fixed_projection_coordinate_action_isomorphism_kernel_checked":formal_report["fixed_projection_coordinate_action_isomorphism_kernel_checked"],
                             "fixed_projection_boundary_block_action_kernel_checked":formal_report["fixed_projection_boundary_block_action_kernel_checked"],
