@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "basis": "synthetic",
+  "record_id": "lab-demo-v1",
+  "source_label": "fictional-lab",
+  "instruments": [
+    {
+      "id": "instrument-a",
+      "model": "Fictional measurement reader A",
+      "serial_label": "demo-a",
+      "quantities": [
+        "length",
+        "dimensionless"
+      ]
+    },
+    {
+      "id": "instrument-b",
+      "model": "Fictional measurement reader B",
+      "serial_label": "demo-b",
+      "quantities": [
+        "dimensionless"
+      ]
+    }
+  ],
+  "calibrations": [
+    {
+      "id": "cal-a",
+      "instrument_id": "instrument-a",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": "2025-02-01T00:00:00Z",
+      "reference_label": "fictional-ref-a"
+    },
+    {
+      "id": "cal-b",
+      "instrument_id": "instrument-b",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": "2025-02-01T00:00:00Z",
+      "reference_label": "fictional-ref-b"
+    }
+  ],
+  "measurements": [
+    {
+      "id": "m1",
+      "theme": "crystal",
+      "instrument_id": "instrument-a",
+      "calibration_id": "cal-a",
+      "measured_at": "2025-01-10T00:00:00Z",
+      "quantity": "length",
+      "unit": "nm",
+      "value": "12.3",
+      "standard_uncertainty": "0.2",
+      "sample_label": "fictional-1"
+    },
+    {
+      "id": "m2",
+      "theme": "protein",
+      "instrument_id": "instrument-b",
+      "calibration_id": "cal-b",
+      "measured_at": "2025-01-15T00:00:00Z",
+      "quantity": "dimensionless",
+      "unit": "1",
+      "value": "0.5",
+      "standard_uncertainty": "0.01",
+      "sample_label": "fictional-2"
+    },
+    {
+      "id": "m3",
+      "theme": "interfaces",
+      "instrument_id": "instrument-a",
+      "calibration_id": "cal-a",
+      "measured_at": "2025-02-01T00:00:00Z",
+      "quantity": "length",
+      "unit": "nm",
+      "value": "2.0",
+      "standard_uncertainty": "0.3",
+      "sample_label": "fictional-3"
+    }
+  ]
+}
