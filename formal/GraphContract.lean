@@ -2012,7 +2012,8 @@ theorem greedyBasisCover {A : Type} (eqD : (a b : A) → Decidable (a = b))
     change (∀ a, a ∈ rest → a ∈ basisValues add zero bs) at hcover
     have step : greedyBasis eqD add zero (v :: rest) =
         (match memberDecision eqD v (basisValues add zero bs) with
-         | isTrue _ => bs | isFalse _ => v :: bs) := rfl
+         | isTrue _ => bs | isFalse _ => v :: bs) := by
+      rw [greedyBasis]
     rw [step]
     cases memberDecision eqD v (basisValues add zero bs) with
     | isTrue hv =>
@@ -2072,10 +2073,14 @@ theorem vectorXorComm (x y : List Bool) : xorVector x y = xorVector y x := by
 theorem vectorXorAssoc (x y z : List Bool) :
     xorVector (xorVector x y) z = xorVector x (xorVector y z) := by
   induction x generalizing y z with
-  | nil => rfl
+  | nil =>
+    have hz (w : List Bool) : xorVector [] w = w := by cases w <;> rfl
+    rw [hz, hz]
   | cons a xs ih =>
     cases y with
-    | nil => rfl
+    | nil =>
+      have hz (w : List Bool) : xorVector [] w = w := by cases w <;> rfl
+      rw [show xorVector (a :: xs) [] = a :: xs from rfl, hz]
     | cons b ys =>
       cases z with
       | nil => rfl
@@ -2109,7 +2114,7 @@ theorem fixedSpanLength (n : Nat) (bs : List (List Bool))
   | nil =>
     intro a ha
     cases ha with
-    | head => exact List.length_replicate
+    | head => exact List.length_replicate n false
     | tail _ hm => cases hm
   | cons v rest ih =>
     intro a ha
@@ -2205,9 +2210,11 @@ theorem fixedGreedyGenerators (n : Nat) (todo : List (List Bool))
     intro a ha
     let bs := greedyBasis vectorEquality xorVector (List.replicate n false) rest
     have rl := fun b hb => inside b (List.Mem.tail v hb)
-    change a ∈ (match memberDecision vectorEquality v (basisValues xorVector (List.replicate n false) bs) with
-      | isTrue _ => bs
-      | isFalse _ => v :: bs) at ha
+    have step : greedyBasis vectorEquality xorVector (List.replicate n false) (v :: rest) =
+        (match memberDecision vectorEquality v (basisValues xorVector (List.replicate n false) bs) with
+         | isTrue _ => bs | isFalse _ => v :: bs) := by
+      rw [greedyBasis]
+    rw [step] at ha
     cases memberDecision vectorEquality v (basisValues xorVector (List.replicate n false) bs) with
     | isTrue _ => exact ih rl a ha
     | isFalse _ =>
@@ -2250,7 +2257,8 @@ theorem fixedGreedyCover (n : Nat) (p : List Bool → Prop)
     change (∀ a, a ∈ rest → a ∈ basisValues xorVector z bs) at hcover
     have step : greedyBasis vectorEquality xorVector z (v :: rest) =
         (match memberDecision vectorEquality v (basisValues xorVector z bs) with
-         | isTrue _ => bs | isFalse _ => v :: bs) := rfl
+         | isTrue _ => bs | isFalse _ => v :: bs) := by
+      rw [greedyBasis]
     change DistinctList (basisValues xorVector z (greedyBasis vectorEquality xorVector z (v :: rest))) ∧
       (∀ a, a ∈ basisValues xorVector z (greedyBasis vectorEquality xorVector z (v :: rest)) → p a) ∧
       (∀ a, a ∈ v :: rest → a ∈ basisValues xorVector z (greedyBasis vectorEquality xorVector z (v :: rest)))
@@ -2308,7 +2316,7 @@ theorem matrixImageBasisExact (m : Nat) (a : List (List Bool)) :
     ExactListing (basisValues xorVector (List.replicate a.length false) (matrixImageBasis m a))
       (finiteImage (fun x => x.length = m) (matrixApply a)) := by
   apply fixedGreedyExact a.length (finiteImage (fun x => x.length = m) (matrixApply a))
-  · exact ⟨List.replicate m false,List.length_replicate,matrixApplyZero a m⟩
+  · exact ⟨List.replicate m false,List.length_replicate m false,matrixApplyZero a m⟩
   · intro y z hy hz
     obtain ⟨x,hx,ex⟩ := hy
     obtain ⟨w,hw,ew⟩ := hz
@@ -2323,7 +2331,7 @@ theorem matrixKernelBasisExact (m : Nat) (a : List (List Bool)) :
     ExactListing (basisValues xorVector (List.replicate m false) (matrixKernelBasis m a))
       (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) := by
   apply fixedGreedyExact m (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false))
-  · exact ⟨List.length_replicate,matrixApplyZero a m⟩
+  · exact ⟨List.length_replicate m false,matrixApplyZero a m⟩
   · intro x y hx hy
     refine ⟨(fixedXorLength x y (hx.1.trans hy.1.symm)).trans hx.1,?_⟩
     rw [matrixApplyAdd, hx.2, hy.2, fixedXorSelf, List.length_replicate]
