@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),99)
+        self.assertEqual(len(names),124)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -106,6 +106,8 @@ class GraphContractTests(unittest.TestCase):
             parts.append(formal.emit_linear(name,case,rank_witness))
             direct,_=formal.emit_direct_sum(name,case,rank_witness)
             parts.append(direct)
+            parts.append(formal.emit_composition(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.COMPOSITION_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.DIRECT_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.LINEAR_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.RANK_SUFFIXES)
@@ -342,6 +344,37 @@ theorem denseRoundTripControl :
                 self.assertEqual(apply(split["encode"],apply(split["decode"],x)),x)
                 self.assertEqual(not any(apply(d["boundary"],x)),not any(coord[:r]))
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_general_row_composition_ragged_and_empty_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem rectangularAction (x : List Bool) :
+    matrixApply (composeRows 3 [[true,false,true],[false,true,false]]
+      [[true,false,true],[false,true,true],[true,true,false]]) x =
+    matrixApply [[true,false,true],[false,true,false]]
+      (matrixApply [[true,false,true],[false,true,true],[true,true,false]] x) :=
+  composeRowsAction 3 _ _ x
+theorem raggedAction (x : List Bool) :
+    matrixApply (composeRows 1 [[true,true],[],[true]] [[false,true],[true]]) x =
+    matrixApply [[true,true],[],[true]] (matrixApply [[false,true],[true]] x) :=
+  composeRowsAction 1 _ _ x
+theorem emptyComposition (x : List Bool) :
+    matrixApply (composeRows 0 [[true],[]] []) x = [false,false] := rfl
+theorem recursiveIdentityControl : recursiveIdentity 3 = identityMatrix 3 := rfl
+#print axioms rectangularAction
+#print axioms raggedAction
+#print axioms emptyComposition
+#print axioms recursiveIdentityControl
+"""
+        path=self.root/"CompositionControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["rectangularAction","raggedAction","emptyComposition","recursiveIdentityControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -353,7 +386,11 @@ theorem denseRoundTripControl :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),99)
+        self.assertEqual(len(report["theorem_names"]),124)
+        self.assertTrue(report["general_row_composition_action_kernel_checked"])
+        self.assertTrue(report["fixed_projection_coordinate_action_isomorphism_kernel_checked"])
+        self.assertTrue(report["fixed_projection_boundary_block_action_kernel_checked"])
+        self.assertFalse(report["general_column_product_row_product_equivalence_kernel_checked"])
         self.assertTrue(report["fixed_projection_direct_sum_matrix_identities_kernel_checked"])
         self.assertTrue(report["conditional_split_pair_uniqueness_kernel_checked"])
         self.assertFalse(report["general_rank_nullity_kernel_checked"])

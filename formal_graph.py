@@ -34,7 +34,12 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.mappedInclusion","Palace.GraphContract.encodeSupported",
             "Palace.GraphContract.mapsAgreeOnVectors",
             "Palace.GraphContract.splitPairUnique","Palace.GraphContract.splitPairExistsUnique",
-            "Palace.GraphContract.splitPairKernel"]
+            "Palace.GraphContract.splitPairKernel",
+            "Palace.GraphContract.dotComm","Palace.GraphContract.dotAddLeft",
+            "Palace.GraphContract.dotZeroLeft","Palace.GraphContract.combineRowsAction",
+            "Palace.GraphContract.composeRowsAction","Palace.GraphContract.paddedRowsAction",
+            "Palace.GraphContract.recursiveIdentityAction","Palace.GraphContract.matrixApplyLength",
+            "Palace.GraphContract.inverseOnLengthInjective"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -511,6 +516,51 @@ def emit_direct_sum(name,case,rank):
                      "theorem "+p+suffix+" : "+statement+(" := ⟨rfl, rfl⟩" if suffix=="_boundary_blocks" else " := rfl")])
     return "\n".join(body),data
 
+COMPOSITION_SUFFIXES=("_composition_decode_encode_matrix","_composition_encode_decode_matrix",
+    "_composition_boundary_matrix","_composition_decode_encode_action",
+    "_composition_encode_decode_action","_composition_boundary_action",
+    "_composition_encode_injective","_composition_shapes")
+
+def emit_composition(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    direct_sum_data(case,rank)
+    m=len(case["edges"])
+    ns="Palace.GraphContract."
+    p=name+"_composition"
+    d=name+"_direct_decode_matrix";e=name+"_direct_encode_matrix"
+    a=name+"_rank_boundary_matrix";bb=name+"_direct_boundary_blocks_matrix"
+    ident=ns+"recursiveIdentity "+str(m)
+    compose=ns+"composeRows "+str(m)+" "
+    apply=ns+"matrixApply "
+    product=ns+"matrixProduct "+str(m)+" "
+    limits=["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in"]
+    body=[]
+    for key,left,right,target in (("decode_encode",d,e,ident),
+                                  ("encode_decode",e,d,ident),
+                                  ("boundary",a,d,bb)):
+        comp=compose+left+" "+right
+        body.extend(limits+["theorem "+p+"_"+key+"_matrix : "+comp+" = "+target+" ∧",
+                            "    "+comp+" = "+product+left+" "+right+" := ⟨rfl, rfl⟩"])
+        shape=" (shape : x.length = "+str(m)+")" if key!="boundary" else ""
+        rhs="x" if key!="boundary" else apply+bb+" x"
+        body.extend(limits+["theorem "+p+"_"+key+"_action (x : List Bool)"+shape+" :",
+                            "    "+apply+left+" ("+apply+right+" x) = "+rhs+" := by",
+                            "  rw [← "+ns+"composeRowsAction "+str(m)+" "+left+" "+right+" x,",
+                            "    "+p+"_"+key+"_matrix.1]"])
+        if key!="boundary":
+            body.extend(["  have h := "+ns+"recursiveIdentityAction x",
+                         "  rw [shape] at h","  exact h"])
+    body.extend(limits+["theorem "+p+"_encode_injective (x y : List Bool)",
+                        "    (hx : x.length = "+str(m)+") (hy : y.length = "+str(m)+")",
+                        "    (h : "+apply+e+" x = "+apply+e+" y) : x = y :=",
+                        "  "+ns+"inverseOnLengthInjective "+str(m)+" ("+apply+e+") ("+apply+d+")",
+                        "    "+p+"_decode_encode_action x y hx hy h",
+                        "theorem "+p+"_shapes (x : List Bool) :",
+                        "    ("+apply+e+" x).length = "+str(m)+" ∧",
+                        "    ("+apply+d+" x).length = "+str(m)+" :=",
+                        "  ⟨"+ns+"matrixApplyLength "+e+" x, "+ns+"matrixApplyLength "+d+" x⟩"])
+    return "\n".join(body)
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -534,6 +584,8 @@ def source_for(snapshots):
         parts.append(emit_linear(name,case,rank_witness))
         direct,direct_data=emit_direct_sum(name,case,rank_witness)
         parts.append(direct)
+        parts.append(emit_composition(name,case,rank_witness))
+        names.extend("Palace.FullProjection."+name+s for s in COMPOSITION_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in DIRECT_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in LINEAR_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in RANK_SUFFIXES)
@@ -615,9 +667,13 @@ def build(snapshots,lean):
             "fixed_projection_direct_sum_matrix_identities_kernel_checked":True,
             "conditional_split_pair_uniqueness_kernel_checked":True,
             "general_rank_nullity_kernel_checked":False,
+            "general_row_composition_action_kernel_checked":True,
+            "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
+            "fixed_projection_boundary_block_action_kernel_checked":True,
+            "general_column_product_row_product_equivalence_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The direct-sum coordinate matrices are checked by concrete block and inverse identities; the conditional unique-pair theorems are not instantiated as a general linear isomorphism. A general matrix multiplication composition, dimension and rank-nullity theorem is not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; general vector-space dimension and rank-nullity are not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

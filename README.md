@@ -132,3 +132,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Direct-sum coordinate certificates
 
 [Phase XXVIII](docs/DIRECT_SUM_CERTIFICATES.md) adds explicit forest-cycle change-of-basis matrices, inverse and boundary block identities, and conditional unique-coordinate-pair theorems to RC12. The corrected RC10 and RC11 baselines passed their pull-request kernel workflows. General rank-nullity formalization and independent evaluation remain open.
+
+## Matrix composition and coordinate actions
+
+[Phase XXIX](docs/MATRIX_COMPOSITION.md) adds general row-combination composition, recursive identity action and concrete inverse-action and boundary-block proofs for the fixed synthetic projections in RC13. General column/row product equivalence, dimension theory and independent review remain outstanding.
