@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.21"
+VERSION = "0.2.0-rc.22"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -112,6 +112,9 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "fixed_projection_direct_sum_matrix_identities_kernel_checked":formal_report["fixed_projection_direct_sum_matrix_identities_kernel_checked"],
                             "conditional_split_pair_uniqueness_kernel_checked":formal_report["conditional_split_pair_uniqueness_kernel_checked"],
                             "general_rank_nullity_kernel_checked":False,
+                            "scheduled_row_elimination_kernel_preservation_checked":formal_report["scheduled_row_elimination_kernel_preservation_checked"],
+                            "elementary_row_operation_kernel_preservation_checked":formal_report["elementary_row_operation_kernel_preservation_checked"],
+                            "local_pivot_bit_clearing_kernel_checked":formal_report["local_pivot_bit_clearing_kernel_checked"],
                             "arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked":formal_report["arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked"],
                             "arbitrary_matrix_generated_basis_exact_kernel_checked":formal_report["arbitrary_matrix_generated_basis_exact_kernel_checked"],
                             "fixed_length_greedy_basis_exact_kernel_checked":formal_report["fixed_length_greedy_basis_exact_kernel_checked"],
