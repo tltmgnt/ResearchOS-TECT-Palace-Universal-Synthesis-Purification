@@ -156,3 +156,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Constructive finite subset-sum bases
 
 [Phase XXXIV](docs/CONSTRUCTIVE_BASIS.md) adds conditional constructive finite basis existence, exact subset-sum dimension uniqueness, fixed projection dimension certificates and a separate bounded software elimination routine in RC18. RC17's failed axiom control is corrected but unconfirmed; general arbitrary-matrix rank-nullity and independent evaluation remain open.
+
+## Arbitrary Boolean matrix witness generation
+
+[Phase XXXV](docs/MATRIX_WITNESS_GENERATION.md) adds constructive exact image/kernel enumeration and deterministic preimage representatives for arbitrary finite Boolean matrix actions, with symbolic fixed-graph count certificates in RC19. RC18's failed basis proof is corrected but unconfirmed; general rank-nullity and independent validation remain open.
