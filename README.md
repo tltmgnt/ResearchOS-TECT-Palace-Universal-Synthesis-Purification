@@ -128,3 +128,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Constructive finite-vector completeness
 
 [Phase XXVII](docs/VECTOR_COMPLETENESS.md) adds a constructive Boolean vector encoder and full-vector split-map identities in RC11. Corrected RC10 and new RC11 kernel results require confirmation; general dimension theory and independent evaluation remain open.
+
+## Direct-sum coordinate certificates
+
+[Phase XXVIII](docs/DIRECT_SUM_CERTIFICATES.md) adds explicit forest-cycle change-of-basis matrices, inverse and boundary block identities, and conditional unique-coordinate-pair theorems to RC12. The corrected RC10 and RC11 baselines passed their pull-request kernel workflows. General rank-nullity formalization and independent evaluation remain open.

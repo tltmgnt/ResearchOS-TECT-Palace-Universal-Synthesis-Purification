@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.11"
+VERSION = "0.2.0-rc.12"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -67,6 +67,7 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                           "fixed_projection_boundary_split_factorization":"kernel_replayed",
                           "fixed_projection_split_actions_on_basis_words":"kernel_replayed",
                           "fixed_projection_split_actions_on_all_fixed_length_vectors":"kernel_replayed",
+                          "fixed_projection_direct_sum_matrix_identities":"kernel_replayed",
                           "scoped_kernel_memory":"fresh_kernel_replay_matched",
                           "software_advisory":"replayed",
                           "upstream_federation":"not_executed_in_this_rehearsal"},
@@ -95,6 +96,9 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "conditional_kernel_split_kernel_checked":formal_report["conditional_kernel_split_kernel_checked"],
                             "finite_boolean_vector_word_completeness_kernel_checked":formal_report["finite_boolean_vector_word_completeness_kernel_checked"],
                             "fixed_projection_split_actions_on_all_fixed_length_vectors_kernel_checked":formal_report["fixed_projection_split_actions_on_all_fixed_length_vectors_kernel_checked"],
+                            "fixed_projection_direct_sum_matrix_identities_kernel_checked":formal_report["fixed_projection_direct_sum_matrix_identities_kernel_checked"],
+                            "conditional_split_pair_uniqueness_kernel_checked":formal_report["conditional_split_pair_uniqueness_kernel_checked"],
+                            "general_rank_nullity_kernel_checked":False,
                             "all_spanning_forests_admit_schedule_formally_proved":False,
                             "h0_kernel_certified":False},
             "graph_witness_metrics":{k:v["metrics"] for k,v in witness_report["cases"].items()},
