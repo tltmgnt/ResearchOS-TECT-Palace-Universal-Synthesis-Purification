@@ -42,7 +42,20 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.inverseOnLengthInjective",
             "Palace.GraphContract.appendLengthReverse","Palace.GraphContract.splitAtLength",
             "Palace.GraphContract.appendSplitUnique","Palace.GraphContract.dotPaddedBlock",
-            "Palace.GraphContract.matrixBlockAction"]
+            "Palace.GraphContract.matrixBlockAction",
+            "Palace.GraphContract.mapPreimage",
+            "Palace.GraphContract.appendMemberLeft",
+            "Palace.GraphContract.appendMemberRight",
+            "Palace.GraphContract.appendMemberCases",
+            "Palace.GraphContract.mapDistinct",
+            "Palace.GraphContract.appendDistinct",
+            "Palace.GraphContract.bitVectorMembership",
+            "Palace.GraphContract.bitVectorsDistinct",
+            "Palace.GraphContract.listMapLength",
+            "Palace.GraphContract.listAppendLength",
+            "Palace.GraphContract.bitVectorsCount",
+            "Palace.GraphContract.bitVectorsExact",
+            "Palace.GraphContract.mapExactListing"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -642,6 +655,69 @@ def emit_kernel_image(name,case,rank):
         "    exact (congrArg ("+apply+a+") he).symm.trans (("+p+"_zero "+zeroR+" b rfl).2 rfl)"]
     return "\n".join(body)
 
+CARDINALITY_SUFFIXES=("_card_image_exact","_card_kernel_exact","_card_image_count",
+    "_card_kernel_count","_card_product")
+
+def emit_cardinality(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    split=direct_sum_data(case,rank)
+    r=split["rank"];k=split["nullity"];m=len(case["edges"]);n=len(case["vertices"])
+    ns="Palace.GraphContract."
+    p=name+"_card";ki=name+"_ki";comp=name+"_composition"
+    apply=ns+"matrixApply "
+    a=name+"_rank_boundary_matrix";b=name+"_rank_basis_matrix"
+    zeroR="(List.replicate "+str(r)+" false)"
+    zeroN="(List.replicate "+str(n)+" false)"
+    image=p+"_image_list";kernel=p+"_kernel_list"
+    imageMap="("+apply+b+")";kernelMap="("+ki+"_decode "+zeroR+")"
+    ip=p+"_image_pred";kp=p+"_kernel_pred"
+    domain=ns+"bitVectors "
+    limits=["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in"]
+    body=["def "+ip+" (y : List Bool) : Prop :=",
+          "  ∃ x : List Bool, x.length = "+str(m)+" ∧ "+apply+a+" x = y",
+          "def "+kp+" (x : List Bool) : Prop :=",
+          "  x.length = "+str(m)+" ∧ "+apply+a+" x = "+zeroN,
+          "def "+image+" : List (List Bool) := ("+domain+str(r)+").map "+imageMap,
+          "def "+kernel+" : List (List Bool) := ("+domain+str(k)+").map "+kernelMap]
+    # Symbolic list proofs: do not normalize the exponentially large enumerations.
+    body+=limits+["theorem "+p+"_image_exact : "+ns+"ExactListing "+image+" "+ip+" := by",
+        "  apply "+ns+"mapExactListing "+imageMap+" ("+domain+str(r)+") (fun x => x.length = "+str(r)+") "+ip,
+        "  · exact "+ns+"bitVectorsExact "+str(r),
+        "  · exact "+ki+"_basis_injective",
+        "  · intro y",
+        "    constructor",
+        "    · intro h",
+        "      obtain ⟨u,hu,he,_unique⟩ := ("+ki+"_image_coordinates y).1 h",
+        "      exact ⟨u,hu,he⟩",
+        "    · intro h",
+        "      obtain ⟨u,hu,he⟩ := h",
+        "      exact ("+ki+"_image_coordinates y).2 ⟨u,hu,he,",
+        "        fun v hv hvy => "+ki+"_basis_injective u v hu hv (he.trans hvy.symm)⟩"]
+    body+=limits+["theorem "+p+"_kernel_exact : "+ns+"ExactListing "+kernel+" "+kp+" := by",
+        "  apply "+ns+"mapExactListing "+kernelMap+" ("+domain+str(k)+") (fun x => x.length = "+str(k)+") "+kp,
+        "  · exact "+ns+"bitVectorsExact "+str(k),
+        "  · intro u v hu hv he",
+        "    exact ("+ki+"_pair_unique "+zeroR+" u "+zeroR+" v rfl hu rfl hv he).2",
+        "  · intro x",
+        "    constructor",
+        "    · intro h",
+        "      obtain ⟨hx,hz⟩ := h",
+        "      obtain ⟨v,hv,he,_unique⟩ := ("+ki+"_kernel_coordinates x hx).1 hz",
+        "      exact ⟨v,hv,he⟩",
+        "    · intro h",
+        "      obtain ⟨v,hv,he⟩ := h",
+        "      have hs : x.length = "+str(m)+" := (congrArg List.length he).symm.trans",
+        "        ("+comp+"_shapes ("+zeroR+" ++ v)).2",
+        "      exact ⟨hs, ("+ki+"_kernel_coordinates x hs).2 ⟨v,hv,he,",
+        "        fun w hw hwe => ("+ki+"_pair_unique "+zeroR+" v "+zeroR+" w rfl hv rfl hw (he.trans hwe.symm)).2⟩⟩"]
+    for key,width,listing,fn in (("image",r,image,imageMap),("kernel",k,kernel,kernelMap)):
+        body+=limits+["theorem "+p+"_"+key+"_count : "+listing+".length = 2^"+str(width)+" :=",
+            "  ("+ns+"listMapLength "+fn+" ("+domain+str(width)+")).trans ("+ns+"bitVectorsCount "+str(width)+")"]
+    body+=limits+["theorem "+p+"_product : ("+domain+str(m)+").length = "+image+".length * "+kernel+".length := by",
+        "  rw ["+ns+"bitVectorsCount, "+p+"_image_count, "+p+"_kernel_count] <;> rfl"]
+    return "\n".join(body),{"domain_dimension":m,"image_dimension":r,"kernel_dimension":k,
+                            "domain_count":2**m,"image_count":2**r,"kernel_count":2**k}
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -667,6 +743,9 @@ def source_for(snapshots):
         parts.append(direct)
         parts.append(emit_composition(name,case,rank_witness))
         parts.append(emit_kernel_image(name,case,rank_witness))
+        cardinality,cardinality_data=emit_cardinality(name,case,rank_witness)
+        parts.append(cardinality)
+        names.extend("Palace.FullProjection."+name+s for s in CARDINALITY_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in KERNEL_IMAGE_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in COMPOSITION_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in DIRECT_SUFFIXES)
@@ -685,6 +764,8 @@ def source_for(snapshots):
                      "homology_presentation":homology_data,
                      "boundary_rank_witness":rank_witness,
                      "direct_sum_witness":direct_data,
+                     "finite_cardinality":cardinality_data,
+                     "finite_cardinality_sha256":palace.digest(palace.encode(cardinality_data)),
                      "direct_sum_witness_sha256":palace.digest(palace.encode(direct_data)),
                      "boundary_rank_witness_sha256":palace.digest(palace.encode(rank_witness)),
                      "homology_presentation_sha256":palace.digest(palace.encode(homology_data)),
@@ -751,13 +832,16 @@ def build(snapshots,lean):
             "conditional_split_pair_uniqueness_kernel_checked":True,
             "general_rank_nullity_kernel_checked":False,
             "fixed_projection_kernel_image_unique_coordinates_kernel_checked":True,
+            "finite_boolean_vector_exact_listing_kernel_checked":True,
+            "fixed_projection_kernel_image_exact_listings_kernel_checked":True,
+            "fixed_projection_cardinality_product_kernel_checked":True,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,
             "general_column_product_row_product_equivalence_kernel_checked":False,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. General vector-space dimension and rank-nullity are not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. The row-combination product has a general action composition theorem; its equality with the column-indexed product is checked for the fixed matrix pairs only. The fixed direct-sum encode/decode actions are checked as inverse additive maps on equal-length Boolean lists, with boundary block action; fixed projection kernel/image elements have unique coordinates of the stated lengths. Exact duplicate-free listings and their cardinality product are checked for the fixed projections. General vector-space dimension and arbitrary-map rank-nullity are not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

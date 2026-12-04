@@ -967,6 +967,184 @@ theorem matrixBlockAction {r : Nat} {a : List (List Bool)}
       (dotPaddedBlock row x y k (hr.trans shape.symm))).trans
       (congrArg (List.cons (dot row x)) ih)
 
+-- Exact finite enumerations, without quotient or classical choice.
+inductive DistinctList {A : Type} : List A → Prop where
+  | nil : DistinctList []
+  | cons {a : A} {rest : List A} :
+    (a ∈ rest → False) → DistinctList rest → DistinctList (a :: rest)
+
+structure ExactListing {A : Type} (xs : List A) (p : A → Prop) : Prop where
+  member : ∀ x, x ∈ xs ↔ p x
+  distinct : DistinctList xs
+
+theorem mapPreimage {A B : Type} (f : A → B) (xs : List A) (y : B)
+    (h : y ∈ xs.map f) : ∃ x, x ∈ xs ∧ f x = y := by
+  induction xs with
+  | nil => cases h
+  | cons a rest ih =>
+    change y ∈ (f a :: rest.map f) at h
+    cases h with
+    | head => exact ⟨a, List.Mem.head rest, rfl⟩
+    | tail _ hm =>
+      obtain ⟨x,hx,he⟩ := ih hm
+      exact ⟨x,List.Mem.tail a hx,he⟩
+
+theorem appendMemberLeft {A : Type} (xs ys : List A) (x : A)
+    (h : x ∈ xs) : x ∈ xs ++ ys := by
+  induction h with
+  | head => exact List.Mem.head _
+  | tail a _ ih => exact List.Mem.tail a ih
+
+theorem appendMemberRight {A : Type} (xs ys : List A) (x : A)
+    (h : x ∈ ys) : x ∈ xs ++ ys := by
+  induction xs with
+  | nil => exact h
+  | cons a rest ih => exact List.Mem.tail a ih
+
+theorem appendMemberCases {A : Type} (xs ys : List A) (x : A)
+    (h : x ∈ xs ++ ys) : x ∈ xs ∨ x ∈ ys := by
+  induction xs with
+  | nil => exact Or.inr h
+  | cons a rest ih =>
+    change x ∈ (a :: (rest ++ ys)) at h
+    cases h with
+    | head => exact Or.inl (List.Mem.head rest)
+    | tail _ hm =>
+      cases ih hm with
+      | inl ht => exact Or.inl (List.Mem.tail a ht)
+      | inr ht => exact Or.inr ht
+
+theorem mapDistinct {A B : Type} (f : A → B) {xs : List A}
+    (distinct : DistinctList xs)
+    (injective : ∀ a b, a ∈ xs → b ∈ xs → f a = f b → a = b) :
+    DistinctList (xs.map f) := by
+  induction distinct with
+  | nil => exact DistinctList.nil
+  | @cons a rest fresh _prior ih =>
+    apply DistinctList.cons
+    · intro h
+      obtain ⟨x,hx,he⟩ := mapPreimage f rest (f a) h
+      have equal := injective x a (List.Mem.tail a hx) (List.Mem.head rest) he
+      rw [equal] at hx
+      exact fresh hx
+    · exact ih (fun x y hx hy he => injective x y
+        (List.Mem.tail a hx) (List.Mem.tail a hy) he)
+
+theorem appendDistinct {A : Type} {xs ys : List A}
+    (hx : DistinctList xs) (hy : DistinctList ys)
+    (separate : ∀ a, a ∈ xs → a ∈ ys → False) : DistinctList (xs ++ ys) := by
+  induction hx with
+  | nil => exact hy
+  | @cons a rest fresh _prior ih =>
+    apply DistinctList.cons
+    · intro h
+      cases appendMemberCases rest ys a h with
+      | inl hm => exact fresh hm
+      | inr hm => exact separate a (List.Mem.head rest) hm
+    · exact ih (fun x hm hn => separate x (List.Mem.tail a hm) hn)
+
+def bitVectors : Nat → List (List Bool)
+  | 0 => [[]]
+  | n+1 => ((bitVectors n).map (List.cons false)) ++
+      ((bitVectors n).map (List.cons true))
+
+theorem bitVectorMembership (n : Nat) (x : List Bool) :
+    x ∈ bitVectors n ↔ x.length = n := by
+  induction n generalizing x with
+  | zero =>
+    constructor
+    · intro h
+      change x ∈ ([[]] : List (List Bool)) at h
+      cases h with
+      | head => rfl
+      | tail _ hm => cases hm
+    · intro h
+      cases x with
+      | nil => exact List.Mem.head []
+      | cons b rest => cases h
+  | succ n ih =>
+    constructor
+    · intro h
+      change x ∈ ((bitVectors n).map (List.cons false) ++
+        (bitVectors n).map (List.cons true)) at h
+      cases appendMemberCases _ _ x h with
+      | inl hm =>
+        obtain ⟨a,ha,he⟩ := mapPreimage (List.cons false) (bitVectors n) x hm
+        exact (congrArg List.length he).symm.trans (congrArg Nat.succ ((ih a).1 ha))
+      | inr hm =>
+        obtain ⟨a,ha,he⟩ := mapPreimage (List.cons true) (bitVectors n) x hm
+        exact (congrArg List.length he).symm.trans (congrArg Nat.succ ((ih a).1 ha))
+    · intro h
+      cases x with
+      | nil => cases h
+      | cons b rest =>
+        have hm := (ih rest).2 (Nat.succ.inj h)
+        cases b
+        · exact appendMemberLeft _ _ _ (mappedMember (List.cons false) hm)
+        · exact appendMemberRight _ _ _ (mappedMember (List.cons true) hm)
+
+theorem bitVectorsDistinct (n : Nat) : DistinctList (bitVectors n) := by
+  induction n with
+  | zero =>
+    apply DistinctList.cons
+    · intro h
+      cases h
+    · exact DistinctList.nil
+  | succ n ih =>
+    apply appendDistinct
+    · exact mapDistinct (List.cons false) ih (fun _ _ _ _ h => (List.cons.inj h).2)
+    · exact mapDistinct (List.cons true) ih (fun _ _ _ _ h => (List.cons.inj h).2)
+    · intro a ha hb
+      obtain ⟨x,_hx,hx⟩ := mapPreimage (List.cons false) (bitVectors n) a ha
+      obtain ⟨y,_hy,hy⟩ := mapPreimage (List.cons true) (bitVectors n) a hb
+      have bad : false = true := (List.cons.inj (hx.trans hy.symm)).1
+      cases bad
+
+theorem listMapLength {A B : Type} (f : A → B) (xs : List A) :
+    (xs.map f).length = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons a rest ih => exact congrArg Nat.succ ih
+
+theorem listAppendLength {A : Type} (xs ys : List A) :
+    (xs ++ ys).length = ys.length + xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons a rest ih => exact congrArg Nat.succ ih
+
+theorem bitVectorsCount (n : Nat) : (bitVectors n).length = 2^n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    change (((bitVectors n).map (List.cons false)) ++
+      ((bitVectors n).map (List.cons true))).length = 2^(n+1)
+    rw [listAppendLength, listMapLength, listMapLength, ih, Nat.pow_succ, Nat.mul_two]
+
+theorem bitVectorsExact (n : Nat) :
+    ExactListing (bitVectors n) (fun x => x.length = n) :=
+  ⟨bitVectorMembership n, bitVectorsDistinct n⟩
+
+theorem mapExactListing {A B : Type} (f : A → B) (xs : List A)
+    (p : A → Prop) (q : B → Prop)
+    (listing : ExactListing xs p)
+    (injective : ∀ a b, p a → p b → f a = f b → a = b)
+    (cover : ∀ y, q y ↔ ∃ x, p x ∧ f x = y) :
+    ExactListing (xs.map f) q := by
+  constructor
+  · intro y
+    constructor
+    · intro h
+      obtain ⟨x,hx,he⟩ := mapPreimage f xs y h
+      exact (cover y).2 ⟨x,(listing.member x).1 hx,he⟩
+    · intro h
+      obtain ⟨x,hx,he⟩ := (cover y).1 h
+      have hm := mappedMember f ((listing.member x).2 hx)
+      rw [he] at hm
+      exact hm
+  · exact mapDistinct f listing.distinct
+      (fun a b ha hb he => injective a b ((listing.member a).1 ha)
+        ((listing.member b).1 hb) he)
+
 end Palace.GraphContract
 
 #print axioms Palace.GraphContract.reconstruct
@@ -1037,3 +1215,17 @@ end Palace.GraphContract
 #print axioms Palace.GraphContract.appendSplitUnique
 #print axioms Palace.GraphContract.dotPaddedBlock
 #print axioms Palace.GraphContract.matrixBlockAction
+
+#print axioms Palace.GraphContract.mapPreimage
+#print axioms Palace.GraphContract.appendMemberLeft
+#print axioms Palace.GraphContract.appendMemberRight
+#print axioms Palace.GraphContract.appendMemberCases
+#print axioms Palace.GraphContract.mapDistinct
+#print axioms Palace.GraphContract.appendDistinct
+#print axioms Palace.GraphContract.bitVectorMembership
+#print axioms Palace.GraphContract.bitVectorsDistinct
+#print axioms Palace.GraphContract.listMapLength
+#print axioms Palace.GraphContract.listAppendLength
+#print axioms Palace.GraphContract.bitVectorsCount
+#print axioms Palace.GraphContract.bitVectorsExact
+#print axioms Palace.GraphContract.mapExactListing

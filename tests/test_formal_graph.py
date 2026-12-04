@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),143)
+        self.assertEqual(len(names),166)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -108,6 +108,9 @@ class GraphContractTests(unittest.TestCase):
             parts.append(direct)
             parts.append(formal.emit_composition(name,case,rank_witness))
             parts.append(formal.emit_kernel_image(name,case,rank_witness))
+            card,_=formal.emit_cardinality(name,case,rank_witness)
+            parts.append(card)
+            names.extend("Palace.FullProjection."+name+s for s in formal.CARDINALITY_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.KERNEL_IMAGE_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.COMPOSITION_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.DIRECT_SUFFIXES)
@@ -428,6 +431,47 @@ theorem paddedBlockControl (x y : List Bool) (h : x.length = 2) :
         names=["splitControl","splitEmptyControl","paddedBlockControl"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    def test_cardinality_data_matches_exhaustive_small_graphs(self):
+        possible=list(combinations(range(4),2))
+        for mask in range(1<<len(possible)):
+            edges=[list(e) for i,e in enumerate(possible) if mask & (1<<i)]
+            case={"vertices":list(range(4)),"edges":edges,
+                  "certificate":witnesses.make_certificate(4,edges)}
+            rank=formal.rank_data(case)
+            _,counts=formal.emit_cardinality("full_graph",case,rank)
+            span={0}
+            for a,b in edges:
+                col=(1<<a)|(1<<b)
+                span=span|{x^col for x in span}
+            self.assertEqual(counts["domain_count"],1<<len(edges))
+            self.assertEqual(counts["image_count"],len(span))
+            self.assertEqual(counts["kernel_count"],(1<<len(edges))//len(span))
+            self.assertEqual(counts["domain_count"],counts["image_count"]*counts["kernel_count"])
+
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_finite_listing_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem zeroListingControl : bitVectors 0 = [[]] := rfl
+theorem twoListingControl : bitVectors 2 =
+    [[false,false],[false,true],[true,false],[true,true]] := rfl
+theorem twoExactControl : ExactListing (bitVectors 2) (fun x => x.length = 2) :=
+  bitVectorsExact 2
+theorem tenCountControl : (bitVectors 10).length = 1024 := bitVectorsCount 10
+#print axioms zeroListingControl
+#print axioms twoListingControl
+#print axioms twoExactControl
+#print axioms tenCountControl
+"""
+        path=self.root/"ListingControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["zeroListingControl","twoListingControl","twoExactControl","tenCountControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -439,7 +483,10 @@ theorem paddedBlockControl (x y : List Bool) (h : x.length = 2) :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),143)
+        self.assertEqual(len(report["theorem_names"]),166)
+        self.assertTrue(report["finite_boolean_vector_exact_listing_kernel_checked"])
+        self.assertTrue(report["fixed_projection_kernel_image_exact_listings_kernel_checked"])
+        self.assertTrue(report["fixed_projection_cardinality_product_kernel_checked"])
         self.assertTrue(report["fixed_projection_kernel_image_unique_coordinates_kernel_checked"])
         self.assertTrue(report["general_row_composition_action_kernel_checked"])
         self.assertTrue(report["fixed_projection_coordinate_action_isomorphism_kernel_checked"])
