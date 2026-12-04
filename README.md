@@ -170,3 +170,5 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 [Phase XXXIX](docs/LEAN_STABILIZATION.md) proposes RC23: repairs for the logged inherited Lean elaboration failures and the false pivot branch, with a standalone axiom-checked contract preflight. No new theorem declarations or reduced audit scope. Current-head kernel acceptance remains mandatory.
 
 [Phase XL](docs/KERNEL_RECOVERY.md) records the RC24 corrective candidate: RC21 diagnostic-driven proof repairs, exact standalone axiom-directive inventory checks, and complete full-projection compiler diagnostics. No new theorem declarations; all existing acceptance gates remain mandatory.
+
+[Phase XLI](docs/AXIOM_FREE_RECOVERY.md) proposes RC25, correcting additional logged elimination failures and selected axiom-bearing proof steps without weakening the empty-axiom audit. Actual kernel acceptance and integrated replay remain outstanding.
