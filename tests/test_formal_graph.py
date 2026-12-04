@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),336)
+        self.assertEqual(len(names),361)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -891,7 +891,11 @@ theorem noninjectiveMatrixBasisControl :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),336)
+        self.assertEqual(len(report["theorem_names"]),361)
+        self.assertTrue(report["conditional_induced_homology_map_kernel_checked"])
+        self.assertTrue(report["fixed_persistence_map_identities_kernel_checked"])
+        self.assertFalse(report["general_persistence_barcode_kernel_checked"])
+        self.assertEqual(report["persistence_case"]["certificate"]["betti"],[[1,1,0],[1,0,0],[1,0,1]])
         self.assertTrue(report["conditional_homology_dimension_kernel_checked"])
         self.assertTrue(report["general_finite_rank_balance_euler_kernel_checked"])
         self.assertTrue(report["fixed_finite_complex_euler_kernel_checked"])
