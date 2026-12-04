@@ -8,6 +8,7 @@ import tempfile
 
 import evidence_topology as topology
 import graph_witnesses as witnesses
+import matrix_certificates
 import palace
 
 CONTRACT = Path(__file__).resolve().parent / "formal" / "GraphContract.lean"
@@ -110,7 +111,11 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.matrixKernelBasisLaws",
             "Palace.GraphContract.matrixImageBasisExists",
             "Palace.GraphContract.matrixKernelBasisExists",
-            "Palace.GraphContract.matrixRankNullityExists"]
+            "Palace.GraphContract.matrixRankNullityExists",
+            "Palace.GraphContract.certifiedCompositionAction",
+            "Palace.GraphContract.certifiedInverseAction",
+            "Palace.GraphContract.certifiedSplitCoordinates",
+            "Palace.GraphContract.certifiedImageInjective"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -960,6 +965,45 @@ def emit_matrix_basis_exists(name,case,rank):
         "  exact ⟨bs,cs,hb,hc,"+name+"_basis_image_dimension bs hb,",
         "    "+name+"_basis_kernel_dimension cs hc,hr⟩"])
 
+EFFICIENT_SUFFIXES=("_efficient_factor","_efficient_left","_efficient_right","_efficient_decode_encode",
+    "_efficient_encode_decode","_efficient_blocks","_efficient_coordinates","_efficient_image_injective")
+
+def emit_efficient_certificate(name,case,rank):
+    palace.require(name in NAMES,"unsupported projection name")
+    m=len(case["edges"]);n=len(case["vertices"])
+    data=matrix_certificates.build(rank["boundary"],m)
+    r,k=data["rank"],data["nullity"]
+    palace.require(r==rank["rank"] and k==m-r,"independent rank mismatch")
+    p=name+"_efficient";ns="Palace.GraphContract."
+    a=name+"_rank_boundary_matrix"
+    body=[]
+    for key in ("basis","coordinates","left_inverse","section","decode","encode"):
+        body.append("def "+p+"_"+key+"_matrix : List (List Bool) := "+bool_matrix(data[key]))
+    b,c,l,s,t,u=(p+"_"+key+"_matrix" for key in ("basis","coordinates","left_inverse","section","decode","encode"))
+    comp=ns+"composeRows ";ident=ns+"recursiveIdentity "
+    limits=["set_option maxHeartbeats 8000000 in","set_option maxRecDepth 4096 in"]
+    for suffix,width,left,right,target in (
+        ("factor",m,b,c,a),("left",r,l,b,ident+str(r)),("right",r,c,s,ident+str(r)),
+        ("decode_encode",m,t,u,ident+str(m)),("encode_decode",m,u,t,ident+str(m)),
+        ("blocks",m,a,t,b+".map (fun row => row ++ List.replicate "+str(k)+" false)")):
+        body.extend(limits+["theorem "+p+"_"+suffix+" : "+comp+str(width)+" "+left+" "+right+" = "+target+" := rfl"])
+    term=ns+"UniformWidth.nil"
+    for _ in range(n):
+        term="("+ns+"UniformWidth.cons rfl "+term+")"
+    body.extend(["theorem "+p+"_width : "+ns+"UniformWidth "+str(r)+" "+b+" := "+term])
+    app=ns+"matrixApply "
+    body.extend(limits+["theorem "+p+"_coordinates (x : List Bool) (hx : x.length = "+str(m)+") :",
+        "    ∃ v z : List Bool, v.length = "+str(r)+" ∧ z.length = "+str(k)+" ∧",
+        "      "+app+t+" (v ++ z) = x ∧ "+app+a+" x = "+app+b+" v ∧",
+        "      (∀ vv zz : List Bool, vv.length = "+str(r)+" → zz.length = "+str(k)+" →",
+        "        "+app+t+" (vv ++ zz) = x → vv = v ∧ zz = z) :=",
+        "  "+ns+"certifiedSplitCoordinates "+str(m)+" "+str(r)+" "+str(k)+" "+a+" "+b+" "+t+" "+u,
+        "    rfl rfl "+p+"_decode_encode "+p+"_encode_decode "+p+"_blocks "+p+"_width x hx"])
+    body.extend(limits+["theorem "+p+"_image_injective (v z : List Bool) (hv : v.length = "+str(r)+")",
+        "    (hz : z.length = "+str(r)+") (h : "+app+b+" v = "+app+b+" z) : v = z :=",
+        "  "+ns+"certifiedImageInjective "+str(r)+" "+b+" "+l+" "+p+"_left v z hv hz h"])
+    return "\n".join(body),data
+
 def source_for(snapshots):
     raw=witnesses.build(snapshots)["graph-witnesses.json"]
     report=palace.decode(raw)
@@ -994,6 +1038,9 @@ def source_for(snapshots):
         parts.append(emit_matrix_generation(name,case,rank_witness))
         parts.append(emit_general_rank(name,case,rank_witness))
         parts.append(emit_matrix_basis_exists(name,case,rank_witness))
+        efficient_code,efficient_data=emit_efficient_certificate(name,case,rank_witness)
+        parts.append(efficient_code)
+        names.extend("Palace.FullProjection."+name+s for s in EFFICIENT_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in MATRIX_BASIS_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in GENERAL_RANK_SUFFIXES)
         names.extend("Palace.FullProjection."+name+s for s in MATRIX_GENERATION_SUFFIXES)
@@ -1020,6 +1067,8 @@ def source_for(snapshots):
                      "boundary_rank_witness":rank_witness,
                      "direct_sum_witness":direct_data,
                      "finite_cardinality":cardinality_data,
+                     "efficient_matrix_certificate":efficient_data,
+                     "efficient_matrix_certificate_sha256":palace.digest(palace.encode(efficient_data)),
                      "greedy_basis_software":basis_data,
                      "greedy_basis_software_sha256":palace.digest(palace.encode(basis_data)),
                      "finite_cardinality_sha256":palace.digest(palace.encode(cardinality_data)),
@@ -1109,6 +1158,9 @@ def build(snapshots,lean):
             "general_boolean_matrix_basis_existence_kernel_checked":True,
             "general_boolean_matrix_rank_nullity_existence_kernel_checked":True,
             "fixed_projection_matrix_basis_existence_and_dimensions_kernel_checked":True,
+            "conditional_split_certificate_action_kernel_checked":True,
+            "fixed_projection_efficient_split_certificate_kernel_checked":True,
+            "efficient_elimination_algorithm_formally_refined":False,
             "general_row_composition_action_kernel_checked":True,
             "fixed_projection_coordinate_action_isomorphism_kernel_checked":True,
             "fixed_projection_boundary_block_action_kernel_checked":True,
