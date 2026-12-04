@@ -724,7 +724,7 @@ theorem boolBasisDimension (bs : List Bool)
   finiteBasisDimensionUnique Bool.xor false (fun _ => True) bs [true] h boolBasisDomain
 theorem badDimensionRejected : ¬ (2^2 = (2^3 : Nat)) := by
   intro h
-  have bad := powTwoInjective 2 3 h
+  have bad : 0 = 1 := Nat.succ.inj (Nat.succ.inj (powTwoInjective 2 3 h))
   cases bad
 #print axioms boolBasisLaws
 #print axioms boolBasisMembership
