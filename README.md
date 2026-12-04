@@ -160,3 +160,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Arbitrary Boolean matrix witness generation
 
 [Phase XXXV](docs/MATRIX_WITNESS_GENERATION.md) adds constructive exact image/kernel enumeration and deterministic preimage representatives for arbitrary finite Boolean matrix actions, with symbolic fixed-graph count certificates in RC19. RC18's failed basis proof is corrected but unconfirmed; general rank-nullity and independent validation remain open.
+
+## General finite Boolean matrix cardinality
+
+[Phase XXXVI](docs/GENERAL_MATRIX_CARDINALITY.md) adds arbitrary finite Boolean matrix cardinality product and rank-nullity for supplied exact subset-sum bases in RC20. Prior RC18 and RC19 kernel failures have targeted corrections; acceptance requires fresh CI. General matrix basis existence, efficient refinement and independent validation remain open.
