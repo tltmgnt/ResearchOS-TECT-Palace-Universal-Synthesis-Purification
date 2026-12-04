@@ -1642,12 +1642,15 @@ def memberDecision {A : Type} (eqD : (a b : A) → Decidable (a = b))
           | head => exact h rfl
           | tail _ ht => exact hn ht)
 
+def insertUnique {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (a : A) (xs : List A) : List A :=
+  match memberDecision eqD a xs with
+  | isTrue _ => xs
+  | isFalse _ => a :: xs
+
 def uniqueValues {A : Type} (eqD : (a b : A) → Decidable (a = b)) : List A → List A
   | [] => []
-  | a :: rest =>
-    match memberDecision eqD a (uniqueValues eqD rest) with
-    | isTrue _ => uniqueValues eqD rest
-    | isFalse _ => a :: uniqueValues eqD rest
+  | a :: rest => insertUnique eqD a (uniqueValues eqD rest)
 
 theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
     (xs : List A) (a : A) : a ∈ uniqueValues eqD xs ↔ a ∈ xs := by
