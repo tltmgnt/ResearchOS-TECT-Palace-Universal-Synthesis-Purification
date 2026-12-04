@@ -176,3 +176,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Finite chain-pair certificates
 
 [Phase XXXIX](docs/CHAIN_COMPLEX_CERTIFICATES.md) adds reversible row-operation traces, finite F2 chain-pair class-coordinate certificates and scoped Lean class-equivalence and representative contracts in RC23. New kernel acceptance is required; RC18 remains the last confirmed baseline. Full elimination refinement and general chain-complex homology remain open.
+
+## Finite homology dimensions and Euler–Poincare
+
+[Phase XL](docs/FINITE_EULER_POINCARE.md) adds bounded multidegree chain certificates, conditional homology dimension proofs and general finite rank-balance telescoping, with four fixed synthetic complex instances in RC24. RC20 passed its push workflows; current RC24 kernel acceptance is required. The replay timeout correction does not change the zero-axiom policy. General quotient-space theory, algorithm refinement and independent scientific validation remain open.
