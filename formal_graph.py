@@ -28,7 +28,11 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.dotAdd","Palace.GraphContract.matrixApplyAdd",
             "Palace.GraphContract.composeApplyAdd","Palace.GraphContract.basisAgreementAt",
             "Palace.GraphContract.mapsAgreeOnWords","Palace.GraphContract.splitKernel",
-            "Palace.GraphContract.splitDecompose"]
+            "Palace.GraphContract.splitDecompose",
+            "Palace.GraphContract.zeroVectorLeft","Palace.GraphContract.shiftWord",
+            "Palace.GraphContract.wordComplete","Palace.GraphContract.mappedMember",
+            "Palace.GraphContract.mappedInclusion","Palace.GraphContract.encodeSupported",
+            "Palace.GraphContract.mapsAgreeOnVectors"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -406,7 +410,8 @@ def emit_rank(name,case):
                  "    "+edges+".length = "+str(r)+" + "+chord+".length := ⟨rfl, rfl⟩"])
     return "\n".join(body),data
 
-LINEAR_SUFFIXES=("_linear_factor_on_words","_linear_left_on_words","_linear_right_on_words")
+LINEAR_SUFFIXES=("_linear_factor_on_words","_linear_left_on_words","_linear_right_on_words",
+                 "_linear_factor_on_vectors","_linear_left_on_vectors","_linear_right_on_vectors")
 
 def emit_linear(name,case,data):
     palace.require(name in NAMES,"unsupported projection name")
@@ -450,6 +455,12 @@ def emit_linear(name,case,data):
                      "      "+gn+" ("+ns+"wordVector "+str(width)+" word) :=",
                      "  "+ns+"mapsAgreeOnWords "+str(width)+" "+fn+" "+gn,
                      "    ("+fadd+") ("+gadd+") rfl "+indices+" "+prefix+"_agreement word inside"])
+        body.extend(["set_option maxHeartbeats 8000000 in",
+                         "set_option maxRecDepth 4096 in",
+                     "theorem "+prefix+"_on_vectors (x : List Bool) (shape : x.length = "+str(width)+") :",
+                     "    "+fn+" x = "+gn+" x :=",
+                     "  "+ns+"mapsAgreeOnVectors "+str(width)+" "+fn+" "+gn,
+                     "    ("+fadd+") ("+gadd+") rfl "+prefix+"_agreement x shape"])
     return "\n".join(body)
 
 def source_for(snapshots):
@@ -546,9 +557,11 @@ def build(snapshots,lean):
             "matrix_action_additivity_kernel_checked":True,
             "fixed_projection_split_actions_on_basis_words_kernel_checked":True,
             "conditional_kernel_split_kernel_checked":True,
+            "finite_boolean_vector_word_completeness_kernel_checked":True,
+            "fixed_projection_split_actions_on_all_fixed_length_vectors_kernel_checked":True,
             "limitations":["General reconstruction derives forest-zero from a finite elimination schedule, chord seeds, coverage and valid parity equations; XOR closure, chord coordinates and expansion remain hypotheses.",
                            "Concrete cycle formulas and instantiated schedule proofs cover the two selected one-cycle projections only; Lean checks endpoint-derived row equality. Typed graph extraction and serialization remain trusted Python operations.",
-                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all supported finite coordinate words using additivity and basis agreement. A general matrix multiplication composition, dimension and rank-nullity theorem is not formalized.",
+                           "Connectivity and vertex-word equivalence are checked for the supplied endpoint/vertex inventories; no formal vector-space quotient isomorphism or dimension theorem. Euler checks are concrete integer count identities. Boundary matrix factorization and one-sided inverse identities are checked on concrete matrices; the split map identities are separately checked for all finite coordinate words and all fixed-length Boolean lists using constructive encoding, additivity and basis agreement. A general matrix multiplication composition, dimension and rank-nullity theorem is not formalized.",
                            "No general graph proof, semantic fidelity, scientific validation or independent review."]}
     files={"certificate.lean":code,"report.json":palace.encode(report)}
     files["manifest.json"]=palace.encode({k:palace.digest(v) for k,v in files.items()})

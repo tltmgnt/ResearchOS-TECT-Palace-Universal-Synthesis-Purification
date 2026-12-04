@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),71)
+        self.assertEqual(len(names),84)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -285,6 +285,32 @@ theorem distinctRootWords : ¬ WordEq [] [0] [1] := by
         self.assertEqual(run.returncode,0,run.stdout+run.stderr)
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_kernel_vector_encoder_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem emptyEncodingControl : encodeVector [] = [] := rfl
+theorem sparseEncodingControl : encodeVector [false,true,false,true] = [1,3] := rfl
+theorem sparseRoundTripControl :
+    wordVector 4 (encodeVector [false,true,false,true]) = [false,true,false,true] :=
+  wordComplete [false,true,false,true]
+theorem denseRoundTripControl :
+    wordVector 4 (encodeVector [true,true,true,true]) = [true,true,true,true] :=
+  wordComplete [true,true,true,true]
+#print axioms emptyEncodingControl
+#print axioms sparseEncodingControl
+#print axioms sparseRoundTripControl
+#print axioms denseRoundTripControl
+"""
+        path=self.root/"VectorControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["emptyEncodingControl","sparseEncodingControl","sparseRoundTripControl","denseRoundTripControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -296,7 +322,9 @@ theorem distinctRootWords : ¬ WordEq [] [0] [1] := by
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),71)
+        self.assertEqual(len(report["theorem_names"]),84)
+        self.assertTrue(report["finite_boolean_vector_word_completeness_kernel_checked"])
+        self.assertTrue(report["fixed_projection_split_actions_on_all_fixed_length_vectors_kernel_checked"])
         self.assertTrue(report["matrix_action_additivity_kernel_checked"])
         self.assertTrue(report["fixed_projection_split_actions_on_basis_words_kernel_checked"])
         self.assertTrue(report["conditional_kernel_split_kernel_checked"])

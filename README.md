@@ -124,3 +124,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Finite-field linear map contracts
 
 [Phase XXVI](docs/LINEAR_MAP_CONTRACTS.md) adds Boolean matrix action additivity, split-factor action identities on arbitrary supported basis words and conditional kernel splitting lemmas in RC10. General finite-dimensional rank-nullity and Euler–Poincare formalization remain open.
+
+## Constructive finite-vector completeness
+
+[Phase XXVII](docs/VECTOR_COMPLETENESS.md) adds a constructive Boolean vector encoder and full-vector split-map identities in RC11. Corrected RC10 and new RC11 kernel results require confirmation; general dimension theory and independent evaluation remain open.
