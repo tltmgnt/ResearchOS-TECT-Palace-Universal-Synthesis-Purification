@@ -2075,7 +2075,7 @@ theorem vectorXorAssoc (x y z : List Bool) :
   induction x generalizing y z with
   | nil =>
     have hz (w : List Bool) : xorVector [] w = w := by cases w <;> rfl
-    rw [hz, hz]
+    simp only [hz]
   | cons a xs ih =>
     cases y with
     | nil =>
