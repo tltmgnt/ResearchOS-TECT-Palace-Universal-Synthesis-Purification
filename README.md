@@ -164,3 +164,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## General finite Boolean matrix cardinality
 
 [Phase XXXVI](docs/GENERAL_MATRIX_CARDINALITY.md) adds arbitrary finite Boolean matrix cardinality product and rank-nullity for supplied exact subset-sum bases in RC20. Prior RC18 and RC19 kernel failures have targeted corrections; acceptance requires fresh CI. General matrix basis existence, efficient refinement and independent validation remain open.
+
+## Matrix-specific basis existence
+
+[Phase XXXVII](docs/MATRIX_BASIS_EXISTENCE.md) implements restricted additive basis existence for arbitrary finite Boolean matrix actions and existential rank-nullity in RC21. Current-head kernel acceptance and inherited RC19/RC20 corrections require confirmation. Conventional dimension theory, efficient algorithm refinement and independent validation remain open.
