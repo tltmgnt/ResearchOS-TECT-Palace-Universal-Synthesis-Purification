@@ -1962,6 +1962,21 @@ theorem matrixAnyListingCardinality (m : Nat) (a : List (List Bool))
 
 -- Dimension balance for exact subset-sum bases, when supplied.
 -- This does not itself establish existence of such bases for every matrix.
+private theorem rcReplicateLength (n : Nat) :
+    (List.replicate n false).length = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    change (List.replicate n false).length + 1 = n + 1
+    exact congrArg Nat.succ ih
+
+private theorem rcPowAdd (a b : Nat) : 2^(a+b) = 2^a * 2^b := by
+  induction b with
+  | zero => exact (Nat.mul_one (2^a)).symm
+  | succ b ih =>
+    change 2^(a+b+1) = 2^a * 2^(b+1)
+    rw [Nat.pow_succ, Nat.pow_succ, ih, Nat.mul_assoc]
+
 theorem matrixBasisRankNullity (m : Nat) (a : List (List Bool))
     (ib kb : List (List Bool))
     (hi : ExactListing (basisValues xorVector (List.replicate a.length false) ib)
@@ -1971,8 +1986,9 @@ theorem matrixBasisRankNullity (m : Nat) (a : List (List Bool))
     m = ib.length + kb.length := by
   apply powTwoInjective
   have h := matrixAnyListingCardinality m a _ _ hi hk
-  simp only [basisValuesCount] at h
-  exact h.trans (Nat.pow_add 2 ib.length kb.length).symm
+  rw [basisValuesCount xorVector (List.replicate a.length false) ib,
+      basisValuesCount xorVector (List.replicate m false) kb] at h
+  exact h.trans (rcPowAdd ib.length kb.length).symm
 
 -- Executable tail-first greedy subset-sum basis construction.
 -- Its proof below is generic under the explicit additive and closure laws.
@@ -2075,7 +2091,7 @@ theorem vectorXorAssoc (x y z : List Bool) :
   induction x generalizing y z with
   | nil =>
     have hz (w : List Bool) : xorVector [] w = w := by cases w <;> rfl
-    simp only [hz]
+    exact (congrArg (fun t => xorVector t z) (hz y)).trans (hz (xorVector y z)).symm
   | cons a xs ih =>
     cases y with
     | nil =>
@@ -2114,7 +2130,7 @@ theorem fixedSpanLength (n : Nat) (bs : List (List Bool))
   | nil =>
     intro a ha
     cases ha with
-    | head => exact List.length_replicate n false
+    | head => exact rcReplicateLength n
     | tail _ hm => cases hm
   | cons v rest ih =>
     intro a ha
@@ -2142,7 +2158,7 @@ theorem fixedSpanClosed (n : Nat) (bs : List (List Bool))
       cases hy with
       | head =>
         change xorVector (List.replicate n false) (List.replicate n false) ∈ [List.replicate n false]
-        rw [fixedXorSelf, List.length_replicate]
+        rw [fixedXorSelf, rcReplicateLength]
         exact List.Mem.head []
       | tail _ hm => cases hm
     | tail _ hm => cases hm
@@ -2306,17 +2322,19 @@ theorem fixedGreedyExact (n : Nat) (p : List Bool → Prop)
 
 theorem matrixApplyZero (a : List (List Bool)) (m : Nat) :
     matrixApply a (List.replicate m false) = List.replicate a.length false := by
-  have h := matrixApplyAdd a (List.replicate m false) (List.replicate m false)
-  have hz : xorVector (List.replicate m false) (List.replicate m false) = List.replicate m false := by
-    rw [fixedXorSelf, List.length_replicate]
-  rw [hz, fixedXorSelf, matrixApplyLength] at h
-  exact h
+  induction a with
+  | nil => rfl
+  | cons row rest ih =>
+    change dot row (List.replicate m false) :: matrixApply rest (List.replicate m false) =
+      false :: List.replicate rest.length false
+    have hz := (dotComm row (List.replicate m false)).trans (dotZeroLeft m row)
+    rw [hz, ih]
 
 theorem matrixImageBasisExact (m : Nat) (a : List (List Bool)) :
     ExactListing (basisValues xorVector (List.replicate a.length false) (matrixImageBasis m a))
       (finiteImage (fun x => x.length = m) (matrixApply a)) := by
   apply fixedGreedyExact a.length (finiteImage (fun x => x.length = m) (matrixApply a))
-  · exact ⟨List.replicate m false,List.length_replicate m false,matrixApplyZero a m⟩
+  · exact ⟨List.replicate m false,rcReplicateLength m,matrixApplyZero a m⟩
   · intro y z hy hz
     obtain ⟨x,hx,ex⟩ := hy
     obtain ⟨w,hw,ew⟩ := hz
@@ -2331,10 +2349,10 @@ theorem matrixKernelBasisExact (m : Nat) (a : List (List Bool)) :
     ExactListing (basisValues xorVector (List.replicate m false) (matrixKernelBasis m a))
       (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) := by
   apply fixedGreedyExact m (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false))
-  · exact ⟨List.length_replicate m false,matrixApplyZero a m⟩
+  · exact ⟨rcReplicateLength m,matrixApplyZero a m⟩
   · intro x y hx hy
     refine ⟨(fixedXorLength x y (hx.1.trans hy.1.symm)).trans hx.1,?_⟩
-    rw [matrixApplyAdd, hx.2, hy.2, fixedXorSelf, List.length_replicate]
+    rw [matrixApplyAdd, hx.2, hy.2, fixedXorSelf, rcReplicateLength]
   · exact fun _ hx => hx.1
   · exact matrixKernelListingExact m a
 
@@ -2375,7 +2393,7 @@ theorem rowAddZero (a b : List Bool) (rest : List (List Bool)) (x : List Bool) :
   rw [dotAddLeft]
   constructor
   · intro h
-    exact ⟨h.1,by rw [h.1,h.2.1],h.2.2⟩
+    exact ⟨h.1,by rw [h.1,h.2.1]; exact xorSelfZero false,h.2.2⟩
   · intro h
     have hb := h.2.1
     rw [h.1,xorRightZero] at hb
@@ -2385,13 +2403,24 @@ theorem bitAtXor (j : Nat) (a b : List Bool) :
     bitAt j (xorVector a b) = Bool.xor (bitAt j a) (bitAt j b) := by
   induction j generalizing a b with
   | zero =>
-    cases a <;> cases b <;> simp only [xorVector, bitAt, xorLeftZero, xorRightZero]
-  | succ j ih =>
     cases a with
-    | nil => cases b <;> simp only [xorVector, bitAt, xorLeftZero, xorRightZero]
+    | nil =>
+      cases b with
+      | nil => rfl
+      | cons d ds => exact (xorLeftZero d).symm
     | cons c cs =>
       cases b with
-      | nil => simp only [xorVector, bitAt, xorRightZero]
+      | nil => exact (xorRightZero c).symm
+      | cons d ds => rfl
+  | succ j ih =>
+    cases a with
+    | nil =>
+      cases b with
+      | nil => rfl
+      | cons d ds => exact (xorLeftZero (bitAt j ds)).symm
+    | cons c cs =>
+      cases b with
+      | nil => exact (xorRightZero (bitAt j cs)).symm
       | cons d ds => exact ih cs ds
 
 def takePivot (j : Nat) : List (List Bool) → Option (List Bool × List (List Bool))
@@ -2415,7 +2444,7 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
       cases h
       exact ⟨fun h => h,fun h => h⟩
     | false =>
-      have hn : ¬ bitAt j row = true := by rw [hb]; decide
+      have hn : ¬ bitAt j row = true := fun e => Bool.noConfusion (hb.symm.trans e)
       rw [if_neg hn] at h
       cases hp : takePivot j rest with
       | none => rw [hp] at h; cases h
@@ -2424,10 +2453,9 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
         | mk q ts =>
           rw [hp] at h
           have e := Option.some.inj h
-          have ep := congrArg Prod.fst e
-          have et := congrArg Prod.snd e
-          subst p
-          subst tail
+          have ep : q = p := congrArg Prod.fst e
+          have et : row :: ts = tail := congrArg Prod.snd e
+          rw [← ep, ← et]
           have he := ih q ts hp
           change (dot row x = false ∧ rowsZero rest x) ↔
             (dot q x = false ∧ dot row x = false ∧ rowsZero ts x)
@@ -2451,7 +2479,7 @@ theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
       cases h
       exact hb
     | false =>
-      have hn : ¬ bitAt j row = true := by rw [hb]; decide
+      have hn : ¬ bitAt j row = true := fun e => Bool.noConfusion (hb.symm.trans e)
       rw [if_neg hn] at h
       cases hp : takePivot j rest with
       | none => rw [hp] at h; cases h
@@ -2460,9 +2488,8 @@ theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
         | mk q ts =>
           rw [hp] at h
           have e := Option.some.inj h
-          have ep := congrArg Prod.fst e
-          subst p
-          exact ih q ts hp
+          have ep : q = p := congrArg Prod.fst e
+          exact (congrArg (bitAt j) ep).symm.trans (ih q ts hp)
 
 def clearPivot (j : Nat) (p row : List Bool) : List Bool :=
   if bitAt j row then xorVector row p else row
@@ -2471,15 +2498,24 @@ theorem clearPivotDot (j : Nat) (p row x : List Bool) (hp : dot p x = false) :
     dot (clearPivot j p row) x = dot row x := by
   unfold clearPivot
   cases h : bitAt j row with
-  | false => simp [h]
-  | true => simp [h, dotAddLeft, hp, xorRightZero]
+  | false =>
+    have hn : ¬ bitAt j row = true := fun e => Bool.noConfusion (h.symm.trans e)
+    rw [if_neg hn]
+  | true =>
+    rw [if_pos h, dotAddLeft, hp]
+    exact xorRightZero (dot row x)
 
 theorem clearPivotBit (j : Nat) (p row : List Bool) (hp : bitAt j p = true) :
     bitAt j (clearPivot j p row) = false := by
   unfold clearPivot
   cases h : bitAt j row with
-  | false => simp [h]
-  | true => simp [h, bitAtXor, hp]
+  | false =>
+    have hn : ¬ bitAt j row = true := fun e => Bool.noConfusion (h.symm.trans e)
+    rw [if_neg hn]
+    exact h
+  | true =>
+    rw [if_pos h, bitAtXor, h, hp]
+    exact xorSelfZero true
 
 theorem clearRowsZero (j : Nat) (p : List Bool) (rows : List (List Bool))
     (x : List Bool) (hp : dot p x = false) :
@@ -2489,7 +2525,11 @@ theorem clearRowsZero (j : Nat) (p : List Bool) (rows : List (List Bool))
   | cons row rest ih =>
     change (dot (clearPivot j p row) x = false ∧ rowsZero (rest.map (clearPivot j p)) x) ↔
       (dot row x = false ∧ rowsZero rest x)
-    rw [clearPivotDot j p row x hp, ih]
+    constructor
+    · intro h
+      exact ⟨(clearPivotDot j p row x hp).symm.trans h.1,ih.1 h.2⟩
+    · intro h
+      exact ⟨(clearPivotDot j p row x hp).trans h.1,ih.2 h.2⟩
 
 -- Structural recursion on the explicit column schedule; no fuel search
 -- over all domain vectors. Unprocessed rows are retained.
