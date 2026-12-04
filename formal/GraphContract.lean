@@ -2388,7 +2388,7 @@ def takePivot (j : Nat) : List (List Bool) → Option (List Bool × List (List B
 theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
     (tail : List (List Bool)) (h : takePivot j rows = some (p,tail)) (x : List Bool) :
     rowsZero rows x ↔ rowsZero (p :: tail) x := by
-  induction rows generalizing tail with
+  induction rows generalizing p tail with
   | nil => cases h
   | cons row rest ih =>
     unfold takePivot at h
@@ -2405,10 +2405,14 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
         cases pair with
         | mk q ts =>
           rw [hp] at h
-          cases h
-          have he := ih ts hp
+          have e := Option.some.inj h
+          have ep := congrArg Prod.fst e
+          have et := congrArg Prod.snd e
+          subst p
+          subst tail
+          have he := ih q ts hp
           change (dot row x = false ∧ rowsZero rest x) ↔
-            (dot p x = false ∧ dot row x = false ∧ rowsZero ts x)
+            (dot q x = false ∧ dot row x = false ∧ rowsZero ts x)
           constructor
           · intro h
             have hh := he.1 h.2
@@ -2419,7 +2423,7 @@ theorem takePivotZero (j : Nat) (rows : List (List Bool)) (p : List Bool)
 theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
     (tail : List (List Bool)) (h : takePivot j rows = some (p,tail)) :
     bitAt j p = true := by
-  induction rows generalizing tail with
+  induction rows generalizing p tail with
   | nil => cases h
   | cons row rest ih =>
     unfold takePivot at h
@@ -2436,8 +2440,10 @@ theorem takePivotBit (j : Nat) (rows : List (List Bool)) (p : List Bool)
         cases pair with
         | mk q ts =>
           rw [hp] at h
-          cases h
-          exact ih ts hp
+          have e := Option.some.inj h
+          have ep := congrArg Prod.fst e
+          subst p
+          exact ih q ts hp
 
 def clearPivot (j : Nat) (p row : List Bool) : List Bool :=
   if bitAt j row then xorVector row p else row
