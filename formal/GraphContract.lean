@@ -1655,7 +1655,9 @@ theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact ⟨fun h => h,fun h => h⟩
   | cons b rest ih =>
-    unfold uniqueValues
+    change a ∈ (match memberDecision eqD b (uniqueValues eqD rest) with
+      | isTrue _ => uniqueValues eqD rest
+      | isFalse _ => b :: uniqueValues eqD rest) ↔ a ∈ b :: rest
     cases memberDecision eqD b (uniqueValues eqD rest) with
     | isTrue hb =>
       constructor
@@ -1681,7 +1683,9 @@ theorem uniqueValuesDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
   induction xs with
   | nil => exact DistinctList.nil
   | cons a rest ih =>
-    unfold uniqueValues
+    change DistinctList (match memberDecision eqD a (uniqueValues eqD rest) with
+      | isTrue _ => uniqueValues eqD rest
+      | isFalse _ => a :: uniqueValues eqD rest)
     cases memberDecision eqD a (uniqueValues eqD rest) with
     | isTrue _ => exact ih
     | isFalse h => exact DistinctList.cons h ih
