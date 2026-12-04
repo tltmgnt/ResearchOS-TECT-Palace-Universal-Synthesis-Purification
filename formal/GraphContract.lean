@@ -1652,41 +1652,51 @@ def uniqueValues {A : Type} (eqD : (a b : A) → Decidable (a = b)) : List A →
   | [] => []
   | a :: rest => insertUnique eqD a (uniqueValues eqD rest)
 
+theorem insertUniqueMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (b : A) (xs : List A) (a : A) : a ∈ insertUnique eqD b xs ↔ a ∈ b :: xs := by
+  unfold insertUnique
+  cases memberDecision eqD b xs with
+  | isTrue hb =>
+    constructor
+    · intro h
+      exact List.Mem.tail b h
+    · intro h
+      cases h with
+      | head => exact hb
+      | tail _ hm => exact hm
+  | isFalse _ => exact ⟨fun h => h,fun h => h⟩
+
+theorem insertUniqueDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
+    (b : A) (xs : List A) (hd : DistinctList xs) : DistinctList (insertUnique eqD b xs) := by
+  unfold insertUnique
+  cases memberDecision eqD b xs with
+  | isTrue _ => exact hd
+  | isFalse h => exact DistinctList.cons h hd
+
 theorem uniqueValuesMember {A : Type} (eqD : (a b : A) → Decidable (a = b))
     (xs : List A) (a : A) : a ∈ uniqueValues eqD xs ↔ a ∈ xs := by
   induction xs with
   | nil => exact ⟨fun h => h,fun h => h⟩
   | cons b rest ih =>
-    unfold uniqueValues
-    cases memberDecision eqD b (uniqueValues eqD rest) with
-    | isTrue hb =>
-      constructor
-      · intro h
-        exact List.Mem.tail b (ih.1 h)
-      · intro h
-        cases h with
-        | head => exact hb
-        | tail _ hm => exact ih.2 hm
-    | isFalse _ =>
-      constructor
-      · intro h
-        cases h with
-        | head => exact List.Mem.head rest
-        | tail _ hm => exact List.Mem.tail b (ih.1 hm)
-      · intro h
-        cases h with
-        | head => exact List.Mem.head _
-        | tail _ hm => exact List.Mem.tail b (ih.2 hm)
+    change a ∈ insertUnique eqD b (uniqueValues eqD rest) ↔ a ∈ b :: rest
+    constructor
+    · intro h
+      have hm := (insertUniqueMember eqD b (uniqueValues eqD rest) a).1 h
+      cases hm with
+      | head => exact List.Mem.head rest
+      | tail _ ht => exact List.Mem.tail b (ih.1 ht)
+    · intro h
+      apply (insertUniqueMember eqD b (uniqueValues eqD rest) a).2
+      cases h with
+      | head => exact List.Mem.head _
+      | tail _ ht => exact List.Mem.tail b (ih.2 ht)
 
 theorem uniqueValuesDistinct {A : Type} (eqD : (a b : A) → Decidable (a = b))
     (xs : List A) : DistinctList (uniqueValues eqD xs) := by
   induction xs with
   | nil => exact DistinctList.nil
   | cons a rest ih =>
-    unfold uniqueValues
-    cases memberDecision eqD a (uniqueValues eqD rest) with
-    | isTrue _ => exact ih
-    | isFalse h => exact DistinctList.cons h ih
+    exact insertUniqueDistinct eqD a (uniqueValues eqD rest) ih
 
 def selectValues {A : Type} (p : A → Prop) (test : (a : A) → Decidable (p a)) :
     List A → List A
