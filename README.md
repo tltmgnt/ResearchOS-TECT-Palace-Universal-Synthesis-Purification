@@ -116,3 +116,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Homology word presentation
 
 [Phase XXIV](docs/HOMOLOGY_PRESENTATION.md) adds a relation-level H0 identification, component root alphabet and concrete signed Euler count proofs in RC8. These are not a general vector-space dimension theorem or scientific validation.
+
+## Boundary rank certificates
+
+[Phase XXV](docs/BOUNDARY_RANK_CERTIFICATES.md) adds finite Boolean boundary split-factorization matrices, one-sided inverse identities and signed homology count checks to RC9. The general matrix-to-linear-map rank and homology dimension theorems remain open.
