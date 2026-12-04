@@ -18,7 +18,7 @@ import release_rehearsal as base
 import remetheon_bridge as bridge
 import tect_bridge
 
-VERSION = "0.2.0-rc.20"
+VERSION = "0.2.0-rc.21"
 TOP = {"base","topology","history-topology","preflight","kernel-memory",
        "memory.sqlite","advisory","graph-witnesses","formal-graph","release.json","release-manifest.json"}
 
@@ -78,6 +78,9 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                           "arbitrary_boolean_matrix_fiber_cardinality":"kernel_replayed",
                           "conditional_matrix_subset_sum_rank_nullity":"kernel_replayed",
                           "conditional_executable_greedy_basis":"kernel_replayed",
+                          "fixed_length_greedy_basis_exact":"kernel_replayed",
+                          "arbitrary_matrix_generated_basis_exact":"kernel_replayed",
+                          "arbitrary_matrix_constructive_subset_sum_rank_nullity":"kernel_replayed",
                           "scoped_kernel_memory":"fresh_kernel_replay_matched",
                           "software_advisory":"replayed",
                           "upstream_federation":"not_executed_in_this_rehearsal"},
@@ -109,6 +112,9 @@ def summary(base_report, topology_report, upstream, obligations, plans, rid, wit
                             "fixed_projection_direct_sum_matrix_identities_kernel_checked":formal_report["fixed_projection_direct_sum_matrix_identities_kernel_checked"],
                             "conditional_split_pair_uniqueness_kernel_checked":formal_report["conditional_split_pair_uniqueness_kernel_checked"],
                             "general_rank_nullity_kernel_checked":False,
+                            "arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked":formal_report["arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked"],
+                            "arbitrary_matrix_generated_basis_exact_kernel_checked":formal_report["arbitrary_matrix_generated_basis_exact_kernel_checked"],
+                            "fixed_length_greedy_basis_exact_kernel_checked":formal_report["fixed_length_greedy_basis_exact_kernel_checked"],
                             "arbitrary_boolean_matrix_fiber_cardinality_kernel_checked":formal_report["arbitrary_boolean_matrix_fiber_cardinality_kernel_checked"],
                             "conditional_matrix_subset_sum_rank_nullity_kernel_checked":formal_report["conditional_matrix_subset_sum_rank_nullity_kernel_checked"],
                             "conditional_executable_greedy_basis_kernel_checked":formal_report["conditional_executable_greedy_basis_kernel_checked"],

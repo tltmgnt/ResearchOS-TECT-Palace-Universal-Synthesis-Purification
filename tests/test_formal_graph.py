@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),233)
+        self.assertEqual(len(names),247)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -838,6 +838,58 @@ theorem rankControlBoolBasis :
                "rankControlZeroKernelBasis","rankControlBoolBasis"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_fixed_carrier_matrix_basis_exact(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+def fixedControlMatrix : List (List Bool) := [[true,true],[false,false]]
+theorem fixedControlImageExact (m : Nat) (a : List (List Bool)) :
+    ExactListing (basisValues xorVector (List.replicate a.length false) (matrixImageBasis m a))
+      (finiteImage (fun x => x.length = m) (matrixApply a)) :=
+  matrixImageBasisExact m a
+theorem fixedControlKernelExact (m : Nat) (a : List (List Bool)) :
+    ExactListing (basisValues xorVector (List.replicate m false) (matrixKernelBasis m a))
+      (finiteKernel (fun x => x.length = m) (matrixApply a) (List.replicate a.length false)) :=
+  matrixKernelBasisExact m a
+theorem fixedControlRankNullity (m : Nat) (a : List (List Bool)) :
+    m = (matrixImageBasis m a).length + (matrixKernelBasis m a).length :=
+  matrixConstructiveRankNullity m a
+theorem fixedControlRagged (m : Nat) :
+    m = (matrixImageBasis m [[true],[],[false,true]]).length +
+      (matrixKernelBasis m [[true],[],[false,true]]).length :=
+  matrixConstructiveRankNullity m _
+theorem fixedControlEmpty (m : Nat) :
+    m = (matrixImageBasis m []).length + (matrixKernelBasis m []).length :=
+  matrixConstructiveRankNullity m []
+theorem fixedControlZeroDomain :
+    0 = (matrixImageBasis 0 fixedControlMatrix).length +
+      (matrixKernelBasis 0 fixedControlMatrix).length :=
+  matrixConstructiveRankNullity 0 _
+theorem fixedControlConcreteRanks :
+    (matrixImageBasis 2 fixedControlMatrix).length = 1 ∧
+      (matrixKernelBasis 2 fixedControlMatrix).length = 1 := ⟨rfl,rfl⟩
+theorem fixedControlEmptyConcrete :
+    (matrixImageBasis 2 []).length = 0 ∧ (matrixKernelBasis 2 []).length = 2 := ⟨rfl,rfl⟩
+#print axioms fixedControlImageExact
+#print axioms fixedControlKernelExact
+#print axioms fixedControlRankNullity
+#print axioms fixedControlRagged
+#print axioms fixedControlEmpty
+#print axioms fixedControlZeroDomain
+#print axioms fixedControlConcreteRanks
+#print axioms fixedControlEmptyConcrete
+"""
+        path=self.root/"FixedCarrierControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["fixedControlImageExact","fixedControlKernelExact","fixedControlRankNullity",
+               "fixedControlRagged","fixedControlEmpty","fixedControlZeroDomain",
+               "fixedControlConcreteRanks","fixedControlEmptyConcrete"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -849,7 +901,7 @@ theorem rankControlBoolBasis :
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),233)
+        self.assertEqual(len(report["theorem_names"]),247)
         self.assertTrue(report["arbitrary_boolean_matrix_exact_witness_generation_kernel_checked"])
         self.assertTrue(report["fixed_projection_generated_matrix_witness_counts_kernel_checked"])
         self.assertTrue(report["conditional_finite_subset_sum_basis_existence_kernel_checked"])
@@ -873,6 +925,9 @@ theorem rankControlBoolBasis :
         self.assertTrue(report["fixed_projection_direct_sum_matrix_identities_kernel_checked"])
         self.assertTrue(report["conditional_split_pair_uniqueness_kernel_checked"])
         self.assertFalse(report["general_rank_nullity_kernel_checked"])
+        self.assertTrue(report["arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked"])
+        self.assertTrue(report["arbitrary_matrix_generated_basis_exact_kernel_checked"])
+        self.assertTrue(report["fixed_length_greedy_basis_exact_kernel_checked"])
         self.assertTrue(report["arbitrary_boolean_matrix_fiber_cardinality_kernel_checked"])
         self.assertTrue(report["conditional_matrix_subset_sum_rank_nullity_kernel_checked"])
         self.assertTrue(report["conditional_executable_greedy_basis_kernel_checked"])
