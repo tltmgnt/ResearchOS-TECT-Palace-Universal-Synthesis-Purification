@@ -109,7 +109,18 @@ ABSTRACT = ["Palace.GraphContract.reconstruct","Palace.GraphContract.uniqueCoeff
             "Palace.GraphContract.matrixApplyZero",
             "Palace.GraphContract.matrixImageBasisExact",
             "Palace.GraphContract.matrixKernelBasisExact",
-            "Palace.GraphContract.matrixConstructiveRankNullity"]
+            "Palace.GraphContract.matrixConstructiveRankNullity",
+            "Palace.GraphContract.rowsZeroMatrix",
+            "Palace.GraphContract.rowSwapZero",
+            "Palace.GraphContract.rowAddZero",
+            "Palace.GraphContract.bitAtXor",
+            "Palace.GraphContract.takePivotZero",
+            "Palace.GraphContract.takePivotBit",
+            "Palace.GraphContract.clearPivotDot",
+            "Palace.GraphContract.clearPivotBit",
+            "Palace.GraphContract.clearRowsZero",
+            "Palace.GraphContract.eliminateRowsZero",
+            "Palace.GraphContract.eliminateMatrixKernel"]
 NAMES = ("evidence_projection","full_graph")
 
 def xor(xs):
@@ -1047,6 +1058,9 @@ def build(snapshots,lean):
             "fixed_projection_direct_sum_matrix_identities_kernel_checked":True,
             "conditional_split_pair_uniqueness_kernel_checked":True,
             "general_rank_nullity_kernel_checked":False,
+            "scheduled_row_elimination_kernel_preservation_checked":True,
+            "elementary_row_operation_kernel_preservation_checked":True,
+            "local_pivot_bit_clearing_kernel_checked":True,
             "arbitrary_matrix_constructive_subset_sum_rank_nullity_kernel_checked":True,
             "arbitrary_matrix_generated_basis_exact_kernel_checked":True,
             "fixed_length_greedy_basis_exact_kernel_checked":True,
