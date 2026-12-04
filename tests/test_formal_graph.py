@@ -32,7 +32,7 @@ class GraphContractTests(unittest.TestCase):
     def test_deterministic_full_projection_source(self):
         code,names,binding=formal.source_for(self.snapshots)
         self.assertEqual((code,names,binding),formal.source_for(self.snapshots))
-        self.assertEqual(len(names),179)
+        self.assertEqual(len(names),190)
         self.assertEqual(binding["cases"]["full_graph"]["edges"],18)
         self.assertEqual(binding["cases"]["evidence_projection"]["edges"],15)
         self.assertIn(b"(e17 : Bool)",code)
@@ -111,6 +111,8 @@ class GraphContractTests(unittest.TestCase):
             card,_=formal.emit_cardinality(name,case,rank_witness)
             parts.append(card)
             parts.append(formal.emit_fiber(name,case,rank_witness))
+            parts.append(formal.emit_invariance(name,case,rank_witness))
+            names.extend("Palace.FullProjection."+name+s for s in formal.INVARIANCE_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.FIBER_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.CARDINALITY_SUFFIXES)
             names.extend("Palace.FullProjection."+name+s for s in formal.KERNEL_IMAGE_SUFFIXES)
@@ -567,6 +569,70 @@ theorem eulerBalanceControl : 6+3 = 8+1 :=
                "fiberCountControl","eulerBalanceControl"]
         self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
 
+    @unittest.skipUnless(os.environ.get("PALACE_LEAN"),"actual Lean required")
+    def test_listing_invariance_controls(self):
+        contract=palace.read(formal.CONTRACT).decode("utf-8")
+        control="""
+open Palace.GraphContract
+theorem reversedBitListing : ExactListing [[true],[false]] (fun x : List Bool => x.length = 1) := by
+  constructor
+  · intro x
+    constructor
+    · intro h
+      cases h with
+      | head => rfl
+      | tail _ hm =>
+        cases hm with
+        | head => rfl
+        | tail _ ht => cases ht
+    · intro h
+      cases x with
+      | nil => cases h
+      | cons b rest =>
+        cases rest with
+        | cons c tail =>
+          have impossible : tail.length + 1 = 0 := Nat.succ.inj h
+          cases impossible
+        | nil =>
+          cases b
+          · exact List.Mem.tail [true] (List.Mem.head [])
+          · exact List.Mem.head [[false]]
+  · apply DistinctList.cons
+    · intro h
+      cases h with
+      | tail _ hm => cases hm
+    · apply DistinctList.cons
+      · intro h
+        cases h
+      · exact DistinctList.nil
+theorem reversedListingCount :
+    ([[true],[false]] : List (List Bool)).length = (bitVectors 1).length :=
+  exactListingCountInvariant _ _ _ reversedBitListing (bitVectorsExact 1)
+theorem duplicateListingRejected : ¬ DistinctList ([true,true] : List Bool) := by
+  intro h
+  cases h with
+  | cons fresh _ => exact fresh (List.Mem.head [])
+theorem coordinateCountControl :
+    ([[true],[false]] : List (List Bool)).length = 2^1 :=
+  coordinateCountInvariant 1 (fun x => x) _ _ reversedBitListing
+    (fun _ _ _ _ h => h)
+    (fun y => ⟨fun h => ⟨y,h,rfl⟩, fun h => by
+      obtain ⟨x,hx,he⟩ := h
+      exact (congrArg List.length he).symm.trans hx⟩)
+#print axioms reversedBitListing
+#print axioms reversedListingCount
+#print axioms duplicateListingRejected
+#print axioms coordinateCountControl
+"""
+        path=self.root/"InvarianceControls.lean"
+        path.write_text(contract+control,encoding="utf-8")
+        run=subprocess.run([os.environ["PALACE_LEAN"],str(path)],cwd=self.root,
+                           capture_output=True,text=True,timeout=120)
+        self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+        names=["reversedBitListing","reversedListingCount","duplicateListingRejected",
+               "coordinateCountControl"]
+        self.assertEqual(formal.parse_axioms(run.stdout,names),{n:[] for n in names})
+
     def test_no_kernel_no_certificate(self):
         with self.assertRaisesRegex(ValueError,"actual Lean"):
             formal.build(self.snapshots,None)
@@ -578,7 +644,11 @@ theorem eulerBalanceControl : 6+3 = 8+1 :=
         out=self.root/"formal"
         palace.write_bundle(files,out)
         report=formal.verify(self.snapshots,lean,out)
-        self.assertEqual(len(report["theorem_names"]),179)
+        self.assertEqual(len(report["theorem_names"]),190)
+        self.assertTrue(report["exact_listing_cardinality_invariance_kernel_checked"])
+        self.assertTrue(report["conditional_enumeration_independent_fiber_cardinality_kernel_checked"])
+        self.assertTrue(report["fixed_projection_enumeration_independent_cardinality_kernel_checked"])
+        self.assertFalse(report["general_basis_existence_kernel_checked"])
         self.assertTrue(report["conditional_additive_fiber_exact_listing_kernel_checked"])
         self.assertTrue(report["fixed_projection_coordinate_product_listing_kernel_checked"])
         self.assertTrue(report["conditional_euler_count_balance_kernel_checked"])

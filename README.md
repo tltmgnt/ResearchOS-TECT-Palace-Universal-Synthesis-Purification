@@ -148,3 +148,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Conditional fiber cardinality
 
 [Phase XXXII](docs/FIBER_CARDINALITY.md) adds a general conditional exact additive fiber listing, Cartesian coordinate product certificates and Euler count balance in RC16. Corrected RC14 passed its complete PR workflows; RC15 dedicated kernel tests passed, with unified replay unconfirmed at authoring. Unconditional rank-nullity, general homology dimension, and independent review remain open.
+
+## Constructive cardinality invariance
+
+[Phase XXXIII](docs/CARDINALITY_INVARIANCE.md) adds exact-listing count invariance, enumeration-independent conditional fiber cardinality and fixed graph count certificates in RC17. General constructive basis existence and unconditional rank-nullity remain open.
