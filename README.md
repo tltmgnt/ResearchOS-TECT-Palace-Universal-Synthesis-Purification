@@ -180,3 +180,7 @@ See [Phase III bridge](docs/TECT_BRIDGE.md) for the pinned canonical controller,
 ## Finite homology dimensions and Euler–Poincare
 
 [Phase XL](docs/FINITE_EULER_POINCARE.md) adds bounded multidegree chain certificates, conditional homology dimension proofs and general finite rank-balance telescoping, with four fixed synthetic complex instances in RC24. RC20 passed its push workflows; current RC24 kernel acceptance is required. The replay timeout correction does not change the zero-axiom policy. General quotient-space theory, algorithm refinement and independent scientific validation remain open.
+
+## Homology maps and finite persistence ranks
+
+[Phase XLI](docs/HOMOLOGY_MAPS.md) adds explicit commuting chain maps, conditional class-coordinate transport, and deterministic finite persistence rank replay in RC25. RC21 passed all eight workflows; current RC25 acceptance is mandatory. General quotient-space and barcode classification theorems, algorithm refinement and independent scientific validation remain open.
